@@ -10,7 +10,7 @@ function apply(choice){
  window.dispatchEvent(new CustomEvent('sh:consent-change',{detail:choice}));banner?.remove();banner=null;
 }
 window.SHOPYHAT_CONSENT={get:current,open:()=>display(true)};
-function lang(){return document.documentElement.lang?.startsWith('bn')||localStorage.getItem('sh_lang')==='bn'}
+function lang(){return document.documentElement.lang?.startsWith('bn')||localStorage.getItem('sh_language')==='bn'}
 function display(manual=false){
  if(!cfg.enabled&&!manual)return;if(current()&&!manual)return;
  banner?.remove();banner=document.createElement('section');banner.id='shCookieBanner';banner.setAttribute('role','dialog');banner.setAttribute('aria-label','Privacy choices');
