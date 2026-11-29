@@ -5,11 +5,9 @@ import {setupBrandManager} from './brand.js';
 import {setupCatalogManager} from './catalog.js';
 import {setupExperienceStudio} from './experience.js?v=20261127-gallery-v6';
 import {setupPromotions} from './promotions.js';
-import {setupCampaignStudio} from './campaign-studio.js?v=20261129-publish-fix1';
 import {setupCookieStudio} from './cookie-studio.js';
 import {setupResellerOperations} from './resellers.js?v=20261125-cancel-zone';
 const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-const withTimeout=(promise,ms=12000)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Request timed out. Check your network and retry.')),ms)})]).finally(()=>clearTimeout(timer))};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>'৳'+Number(v||0).toLocaleString('en-BD',{maximumFractionDigits:2});
@@ -19,7 +17,6 @@ const branding=setupBrandManager({db,roleCan,notify:(id,msg,error)=>notice(id,ms
 const catalog=setupCatalogManager({db,roleCan,notify:(id,msg,error)=>notice(id,msg,error),fmtDate});
 const experience=setupExperienceStudio({db,roleCan,notify:(id,msg,error)=>notice(id,msg,error)});
 const promos=setupPromotions({db,roleCan,notify:(id,msg,error)=>notice(id,msg,error)});
-const campaignStudio=setupCampaignStudio({db,roleCan,notify:(id,msg,error)=>notice(id,msg,error)});
 const cookieStudio=setupCookieStudio({db,roleCan,notify:(id,msg,error)=>notice(id,msg,error)});
 const resellers=setupResellerOperations({db,roleCan,notify:(id,msg,error)=>notice(id,msg,error)});
 const imageUrl=v=>{const s=String(v||'');const m=s.match(/drive\.google\.com\/file\/d\/([\w-]+)/)||s.match(/[?&]id=([\w-]+)/);return m&&s.includes('google.com')?'https://drive.google.com/thumbnail?id='+m[1]+'&sz=w1000':s};
@@ -153,7 +150,7 @@ async function loginSend(){
  notice('loginMsg','Requesting a secure sign-in email…');
  try{
    const response=await fetch(SUPABASE_URL+'/functions/v1/shopyhat-auth-request',{
-     method:'POST',signal:AbortSignal.timeout(12000),
+     method:'POST',
      headers:{'content-type':'application/json','apikey':SUPABASE_PUBLISHABLE_KEY},
      body:JSON.stringify({email})
    });
@@ -165,32 +162,32 @@ async function loginSend(){
  }finally{$('sendOtp').disabled=false}
 }
 async function loginVerify(){const email=$('email').value.trim().toLowerCase(),token=$('otp').value.trim();if(!/^\d{6,8}$/.test(token))return notice('loginMsg','Enter the verification code.',true);
- $('verifyOtp').disabled=true;try{const r=await withTimeout(db.auth.verifyOtp({email,token,type:'email'}),12000);if(r.error)throw r.error;await boot()}
+ $('verifyOtp').disabled=true;try{const r=await db.auth.verifyOtp({email,token,type:'email'});if(r.error)throw r.error;await boot()}
  catch(e){notice('loginMsg',e.message,true)}finally{$('verifyOtp').disabled=false}}
 // A confirmation link may return with a session in the URL. Supabase-js
 // processes that session automatically; boot checks it before showing Login.
-async function boot(){let user,error;try{({data:{user},error}=await withTimeout(db.auth.getUser(),12000))}catch(e){show('login',true);show('dashboard',false);show('logout',false);return notice('loginMsg','Login connection timed out. Please retry or refresh the page.',true)}
+async function boot(){const {data:{user},error}=await db.auth.getUser();
  if(error||!user){show('login',true);show('dashboard',false);show('logout',false);return}
- const r=await withTimeout(db.from('sh_staff').select('*').eq('email',(user.email||'').toLowerCase()).maybeSingle(),12000).catch(e=>({error:e,data:null}));
+ const r=await db.from('sh_staff').select('*').eq('email',(user.email||'').toLowerCase()).maybeSingle();
  if(r.error||!r.data?.active){await db.auth.signOut();show('login',true);show('dashboard',false);show('logout',false);return notice('loginMsg','This account is not an active SHOPYHAT staff member. Ask the owner to grant access.',true)}
  actor=user;role=r.data.role;$('profile').textContent=(r.data.display_name||user.email)+' · '+role;
- show('login',false);show('dashboard',true);show('logout',true);show('usersTab',role==='owner');show('addStaff',role==='owner');show('activityTab',roleCan('owner','manager'));show('insightsTab',roleCan('owner','manager'));show('brandTab',roleCan('owner','manager'));show('catalogTab',roleCan('owner','manager'));experience.mount();mountAfterSales();show('afterSalesTab',roleCan('owner','manager'));show('policyTab',roleCan('owner','manager'));promos.mount();campaignStudio.mount();cookieStudio.mount();resellers.mount();show('experienceTab',roleCan('owner','manager'));show('aboutStudioTab',roleCan('owner','manager'));show('promoTab',roleCan('owner','manager'));show('resellerTab',roleCan('owner','manager'));if(roleCan('owner','manager')){experience.reload();promos.reload();campaignStudio.reload();cookieStudio.reload();resellers.reload();}
+ show('login',false);show('dashboard',true);show('logout',true);show('usersTab',role==='owner');show('addStaff',role==='owner');show('activityTab',roleCan('owner','manager'));show('insightsTab',roleCan('owner','manager'));show('brandTab',roleCan('owner','manager'));show('catalogTab',roleCan('owner','manager'));experience.mount();mountAfterSales();show('afterSalesTab',roleCan('owner','manager'));show('policyTab',roleCan('owner','manager'));promos.mount();cookieStudio.mount();resellers.mount();show('experienceTab',roleCan('owner','manager'));show('aboutStudioTab',roleCan('owner','manager'));show('promoTab',roleCan('owner','manager'));show('resellerTab',roleCan('owner','manager'));if(roleCan('owner','manager')){experience.reload();promos.reload();cookieStudio.reload();resellers.reload();}
  show('newProduct',roleCan('owner','manager'));show('bulkProducts',roleCan('owner','manager'));show('newOrder',roleCan('owner','manager','operator'));
  await refresh()}
 async function refresh(){notice('appMsg','Loading live data…');
  const names=['Products','Variants','Product images','Orders','Order items','Payments','Staff','Reviews','Support cases','Case media','Case updates','Case replies','Website statistics','Review media'];
  const requests=[query('sh_products'),query('sh_variants'),query('sh_product_images'),query('sh_orders'),query('sh_order_items'),query('sh_payments'),query('sh_staff'),query('sh_reviews'),query('sh_customer_cases'),query('sh_case_media'),query('sh_case_updates'),query('sh_case_replies'),queryTraffic(),query('sh_review_media')];
- const settled=await Promise.allSettled(requests.map(req=>withTimeout(req,15000))),failed=[];
+ const settled=await Promise.allSettled(requests),failed=[];
  const current=[products,variants,images,orders,orderItems,payments,staff,reviews,cases,caseMedia,caseUpdates,caseReplies,dailyStats,reviewMedia];
  const values=settled.map((result,i)=>{if(result.status==='fulfilled')return result.value;failed.push(names[i]+': '+String(result.reason?.message||result.reason||'Request failed'));return current[i]});
  // Never present a failed product fetch as a genuinely empty catalogue.
  if(settled[0].status==='rejected')return notice('appMsg','Unable to load Products: '+failed[0],true);
  [products,variants,images,orders,orderItems,payments,staff,reviews,cases,caseMedia,caseUpdates,caseReplies,dailyStats,reviewMedia]=values;
  orders=orders.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
- try{await withTimeout(loadAudit(),12000)}catch(e){failed.push('Audit log: '+e.message);console.warn('Audit log not loaded:',e.message)}
+ try{await loadAudit()}catch(e){failed.push('Audit log: '+e.message);console.warn('Audit log not loaded:',e.message)}
  if(roleCan('owner','manager')){
-  try{await withTimeout(branding.reload(),12000)}catch(e){failed.push('Branding: '+e.message)}
-  try{await withTimeout(catalog.reload(),12000)}catch(e){failed.push('Categories: '+e.message)}
+  try{await branding.reload()}catch(e){failed.push('Branding: '+e.message)}
+  try{await catalog.reload()}catch(e){failed.push('Categories: '+e.message)}
  }
  if(roleCan('owner','manager')){try{const r=await db.rpc('sh_admin_archive_health');archiveHealth=r.error?null:r.data}catch(e){archiveHealth=null}}else archiveHealth=null;
  if(roleCan('owner','manager')){try{const response=await db.from('sh_archive_requests').select('id,requested_at,requested_by,database_bytes,eligible_audit_rows,status').order('requested_at',{ascending:false}).limit(20);archiveRequests=response.error?[]:(response.data||[])}catch(e){archiveRequests=[]}}else archiveRequests=[];
@@ -214,7 +211,7 @@ const settings=document.createElement('form');settings.style.cssText='display:gr
 document.getElementById('asForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const button=e.currentTarget.querySelector('button');button.disabled=true;try{if(!policy)throw Error('Load policy first');const o=await db.from('sh_orders').select('id,courier,delivered_at,status').eq('order_number',String(f.get('order')).trim()).single();if(o.error)throw o.error;const result=await db.from('sh_after_sales_cases').insert({order_id:o.data.id,policy_version:policy.version,kind:f.get('kind'),reason:String(f.get('reason')).trim(),original_courier:o.data.courier,return_courier:o.data.courier});if(result.error)throw result.error;e.target.reset();await load();msg('Case registered. Eligibility requires manual review.')}catch(err){msg(err.message,true)}finally{button.disabled=false}};
 }
 
-function showPage(page){if(['activity','insights','brand','catalog','experience','about-studio','policy','after-sales','promos','resellers','campaign-studio','cookie-studio'].includes(page)&&!roleCan('owner','manager'))return;activePage=page;for(const n of ['products','orders','payments','users','activity','reviews','cases','insights','brand','catalog','experience','about-studio','policy','after-sales','promos','resellers','campaign-studio','cookie-studio'])show('page-'+n,page===n);document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page))}
+function showPage(page){if(['activity','insights','brand','catalog','experience','about-studio','policy','after-sales','promos','resellers','cookie-studio'].includes(page)&&!roleCan('owner','manager'))return;activePage=page;for(const n of ['products','orders','payments','users','activity','reviews','cases','insights','brand','catalog','experience','about-studio','policy','after-sales','promos','resellers','cookie-studio'])show('page-'+n,page===n);document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page))}
 window.SHOPYHAT_SHOW_PAGE=showPage;
 function cover(product){const gallery=images.filter(i=>i.product_id===product.id);const hosted=url=>String(url||'').includes('/storage/v1/object/public/shopyhat-products/');
  const base=gallery.filter(i=>!i.variant_id);const preferred=base.find(i=>hosted(i.image_url))||base[0]||gallery.find(i=>hosted(i.image_url))||gallery[0];return preferred?.image_url||''}

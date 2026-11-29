@@ -38,9 +38,7 @@ jobs:
           node --check admin/experience.js
           node --check admin/app.js
           node --check admin/promotions.js
-          node --check admin/campaign-studio.js
           node --check admin/cookie-studio.js
-          node --check campaign-strip.js
           node --check cookie-consent.js
           node --check visitor-analytics.js
           node --check admin/resellers.js

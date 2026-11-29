@@ -7,7 +7,6 @@ const db=createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,d
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'৳'+Number(n||0).toLocaleString('en-BD');
 const normalPhone=s=>{let n=String(s||'').trim().replace(/[\s-]/g,'');if(n.startsWith('+88'))n=n.slice(3);else if(n.startsWith('88'))n=n.slice(2);return /^01[3-9]\d{8}$/.test(n)?n:null};
-const waitFor=(promise,ms=12000)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Connection timed out. Please check your network and retry.')),ms)})]).finally(()=>clearTimeout(timer))};
 let accountReady=false, currentTab='', requestedTab='profile';
 let profile=null,profileExists=false,pendingName='',pendingPhone='',signedUser=null,inboxTimer=null;
 window.SHOPYHAT_CUSTOMER={getProfile:()=>profile,getUser:()=>signedUser,show:open,route:routeAccount,addressFields,readAddress,formatAddress,addressError,checkoutAddresses,bindCheckoutAddresses,db};
@@ -114,7 +113,7 @@ function loginView(){
   const email=String(f.get('email')||'').trim().toLowerCase();
   const button=form.querySelector('[type=submit]');button.disabled=true;button.textContent='Signing in…';
   try{
-   const {data,error}=await waitFor(db.auth.signInWithPassword({email,password:String(f.get('password')||'')}),12000);
+   const {data,error}=await db.auth.signInWithPassword({email,password:String(f.get('password')||'')});
    if(error)throw error;
    if(!data.session)throw Error('Unable to start a secure session. Please try again.');
    await loadAccount();render();
@@ -146,9 +145,9 @@ function recoveryCodeView(email){
  $('shRecoveryCode').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('[type=submit]');b.disabled=true;try{const token=String(new FormData(e.currentTarget).get('code')||'').trim();const {data,error}=await db.auth.verifyOtp({email,token,type:'recovery'});if(error)throw error;if(!data.session)throw Error('Verification could not be completed. Please request a new code.');location.assign('/reset-password.html')}catch(err){message('Code invalid or expired. Please request a new recovery email.',true)}finally{b.disabled=false}};
 }
 async function loadAccount(){
- const {data:{user}}=await waitFor(db.auth.getUser(),12000);signedUser=user||null;profile=null;profileExists=false;
+ const {data:{user}}=await db.auth.getUser();signedUser=user||null;profile=null;profileExists=false;
  if(!signedUser){clearInterval(inboxTimer);inboxTimer=null;window.dispatchEvent(new Event('sh:account'));return}
- const result=await waitFor(db.from('sh_customer_profiles').select('*').eq('user_id',user.id).maybeSingle(),12000);
+ const result=await db.from('sh_customer_profiles').select('*').eq('user_id',user.id).maybeSingle();
  const metadata=user.user_metadata||{};
  const priorPhone=[metadata.mobile,metadata.phone,metadata.phone_number,metadata.mobile_number,user.phone].map(normalPhone).find(Boolean);
  const priorName=String(metadata.name||metadata.full_name||'').slice(0,120);
@@ -556,13 +555,11 @@ function observeFormAutofill(){
 }
 document.addEventListener('DOMContentLoaded',async()=>{
  observeFormAutofill();
- let startupError='';
  try{await loadAccount()}
- catch(e){console.warn('Account unavailable',e);startupError='Account connection timed out. You can retry signing in or refresh the page.';signedUser=null;profile=null}
+ catch(e){console.warn('Account unavailable',e)}
  accountReady=true;
  const tab=location.hash.startsWith('#account/')?location.hash.slice(9):'';
  routeAccount(tab);
- if(startupError&&isAccountPage())message(startupError,true);
  if(initialCustomerCallback&&signedUser){
   if(isAccountPage())message('Email verified. Welcome to SHOPYHAT!');
   else open();
