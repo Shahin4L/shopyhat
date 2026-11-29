@@ -68,6 +68,7 @@ async function load(){
  }catch(e){console.warn('Optional campaign content unavailable:',e.message);}
 }
 document.addEventListener('visibilitychange',()=>document.hidden?stop():play());
-new MutationObserver(()=>{if(slides.length)render()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+let renderedLanguage=lang();
+window.addEventListener('shopyhat:languagechange',()=>{const next=lang();if(next===renderedLanguage)return;renderedLanguage=next;if(slides.length)render()});
 load();
 })();
