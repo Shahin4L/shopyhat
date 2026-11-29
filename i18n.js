@@ -956,13 +956,13 @@ function apply(root){
  }
 }
 function syncButtons(){
- document.documentElement.lang=lang;
+ if(document.documentElement.lang!==lang)document.documentElement.lang=lang;
  document.documentElement.classList.toggle('sh-bangla',lang==='bn');
  document.querySelectorAll('.sh-lang-switch').forEach(el=>{
    for(const btn of el.querySelectorAll('[data-sh-lang]')){
     const active=btn.dataset.shLang===lang;
     btn.classList.toggle('selected',active);
-    btn.setAttribute('aria-pressed',String(active));
+    if(btn.getAttribute('aria-pressed')!==String(active))btn.setAttribute('aria-pressed',String(active));
    }
  });
 }
