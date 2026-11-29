@@ -118,3 +118,29 @@
 #shCampaignSection .sh-campaign-slide:not(.sh-campaign-split) .sh-campaign-image img{height:auto;max-height:260px;object-fit:contain}
 @media(max-width:480px){#shCampaignSection .sh-campaign-slide.is-current.sh-campaign-split{grid-template-columns:minmax(0,1fr) minmax(0,.65fr);min-height:0}#shCampaignSection .sh-campaign-split .sh-campaign-copy{padding:12px;gap:6px}#shCampaignSection .sh-campaign-copy h2{font-size:19px}#shCampaignSection .sh-campaign-actions{gap:6px}#shCampaignSection .sh-campaign-actions a,#shCampaignSection .sh-campaign-actions button{font-size:12px;padding:6px 9px}}
 @media(max-width:340px){#shCampaignSection .sh-campaign-slide.is-current.sh-campaign-split{grid-template-columns:1fr}#shCampaignSection .sh-campaign-split .sh-campaign-image{grid-column:1;grid-row:2}#shCampaignSection .sh-campaign-split .sh-campaign-image img{max-height:110px}}
+
+/* V3: independent slim strip, isolated from legacy card selectors. */
+#shCampaignSection{padding:6px 0;background:transparent}
+#shCampaignSection .sh-strip-shell{width:100%;min-width:0}
+#shCampaignSection .sh-strip-slide{display:none}
+#shCampaignSection .sh-strip-slide.is-current{display:flex;align-items:center}
+#shCampaignSection .sh-strip-smart{min-height:64px;gap:clamp(8px,1.5vw,22px);padding:8px 14px;background:linear-gradient(105deg,#a83e0a 0%,#c34d13 20%,#211916 20.1%,#211916 78%,#39291d 100%);color:#fff;border-radius:5px;box-sizing:border-box}
+#shCampaignSection .sh-strip-offer{font:800 clamp(15px,2vw,28px)/1.05 system-ui,sans-serif;max-width:30%;overflow-wrap:anywhere;color:#fff3c5}
+#shCampaignSection .sh-strip-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+#shCampaignSection .sh-strip-title{font:800 clamp(12px,1.5vw,20px)/1.2 system-ui,sans-serif;color:#fff}
+#shCampaignSection .sh-strip-context{font-size:clamp(11px,1vw,13px);line-height:1.3;color:#fff0dc}
+#shCampaignSection .sh-strip-thumb{flex:0 1 15%;min-width:0;display:block}
+#shCampaignSection .sh-strip-thumb img{display:block;width:100%;height:54px;object-fit:contain}
+#shCampaignSection .sh-strip-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:45%;justify-content:flex-end}
+#shCampaignSection .sh-strip-cta,#shCampaignSection .sh-strip-code{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 12px;font:750 12px/1.2 system-ui,sans-serif;border-radius:5px;text-align:center;overflow-wrap:anywhere;cursor:pointer;text-decoration:none}
+#shCampaignSection .sh-strip-cta{background:#ffd99b;color:#251910;border:1px solid #ffd99b}
+#shCampaignSection .sh-strip-code{background:transparent;color:white;border:1px dashed #ffcf85}
+#shCampaignSection .sh-strip-artlink,#shCampaignSection .sh-strip-artlink picture{display:block;width:100%}
+#shCampaignSection .sh-strip-artlink img{display:block;width:100%;height:auto;max-height:95px;object-fit:contain}
+#shCampaignSection .sh-strip-controls{display:flex;align-items:center;justify-content:center;gap:8px;padding:3px}
+#shCampaignSection .sh-strip-controls button{border:1px solid #d9c8b6;background:#fff;color:#291d16;border-radius:50%;min-width:24px;min-height:24px;cursor:pointer}
+#shCampaignSection .sh-strip-dots{display:flex;gap:5px}#shCampaignSection .sh-strip-dots button{min-width:12px;min-height:12px;padding:0}#shCampaignSection .sh-strip-dots button[aria-current=true]{background:#bd4d15}
+#shCampaignSection .sh-strip-count{font-size:11px}
+#shCampaignSection :is(.sh-strip-cta,.sh-strip-code,.sh-strip-controls button):focus-visible{outline:3px solid #e6a14b;outline-offset:2px}
+@media(max-width:700px){#shCampaignSection .sh-strip-smart{min-height:56px;gap:6px;padding:6px 8px;background:#211916}#shCampaignSection .sh-strip-offer{font-size:clamp(12px,3.6vw,18px);max-width:25%;color:#ffd99b}#shCampaignSection .sh-strip-title{font-size:12px}#shCampaignSection .sh-strip-context{font-size:11px}#shCampaignSection .sh-strip-thumb{display:none}#shCampaignSection .sh-strip-actions{max-width:43%;gap:4px}#shCampaignSection .sh-strip-cta,#shCampaignSection .sh-strip-code{min-height:32px;font-size:11px;padding:5px 7px}#shCampaignSection .sh-strip-artlink img{max-height:65px}}
+@media(max-width:360px){#shCampaignSection .sh-strip-smart{flex-wrap:wrap}#shCampaignSection .sh-strip-actions{max-width:100%;margin-left:auto}#shCampaignSection .sh-strip-copy{flex-basis:55%}}
