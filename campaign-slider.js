@@ -23,6 +23,7 @@ function render(){
   const hasArt=validImage(b.desktop_url)||validImage(b.mobile_url);
   const slide=make('div','sh-strip-slide'+(smart?' sh-strip-smart'+(hasArt?' sh-strip-overlay':''):' sh-strip-artwork'));
   const title=clean(lang()?b.title_bn||b.title:b.title);
+  if(smart&&['auto','manual'].includes(b.color_theme?.mode)){const keys=['bg','accent','text','sub','cta','ink'];for(const [device,p] of [['desktop',b.color_theme?.desktop],['mobile',b.color_theme?.mobile]]){if(!p||!keys.every(k=>/^#[0-9a-f]{6}$/i.test(p[k]||'')))continue;slide.classList.add('sh-theme-'+device);for(const k of keys)slide.style.setProperty('--sh-'+device+'-'+k,p[k])}}
   if(smart){
     const headline=clean(lang()?b.discount_headline_bn||b.discount_headline:b.discount_headline).trim();
     const context=clean(lang()?b.subtitle_bn||b.subtitle:b.subtitle).trim();
@@ -60,7 +61,7 @@ function render(){
 }
 async function load(){
  try{
-  const [s,b]=await Promise.all([fetch(API+'sh_campaign_settings?select=enabled,autoplay,interval_ms&id=eq.1',{headers,cache:'no-store'}),fetch(API+'sh_campaign_banners?select=id,title,title_bn,subtitle,subtitle_bn,desktop_url,mobile_url,target_url,cta_text,cta_bn,presentation,promo_code,product_rule,discount_headline,discount_headline_bn,show_title,status,sort_order,starts_at,expires_at&status=eq.published&order=sort_order.asc&limit=30',{headers,cache:'no-store'})]);
+  const [s,b]=await Promise.all([fetch(API+'sh_campaign_settings?select=enabled,autoplay,interval_ms&id=eq.1',{headers,cache:'no-store'}),fetch(API+'sh_campaign_banners?select=id,title,title_bn,subtitle,subtitle_bn,desktop_url,mobile_url,target_url,cta_text,cta_bn,presentation,promo_code,product_rule,discount_headline,discount_headline_bn,color_theme,show_title,status,sort_order,starts_at,expires_at&status=eq.published&order=sort_order.asc&limit=30',{headers,cache:'no-store'})]);
   if(!s.ok||!b.ok)throw Error('Campaign service unavailable');
   const config=(await s.json())[0]||{};if(!config.enabled){root.hidden=true;return;}
   const now=Date.now();slides=(await b.json()).filter(x=>(x.presentation==='split'||validImage(x.desktop_url)||validImage(x.mobile_url))&&(!x.starts_at||new Date(x.starts_at).getTime()<=now)&&(!x.expires_at||new Date(x.expires_at).getTime()>now));

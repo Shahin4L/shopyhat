@@ -5,7 +5,7 @@ import {setupBrandManager} from './brand.js';
 import {setupCatalogManager} from './catalog.js';
 import {setupExperienceStudio} from './experience.js?v=20261127-gallery-v6';
 import {setupPromotions} from './promotions.js?v=20261129-promo-v2';
-import {setupCampaignStudio} from './campaign-studio.js?v=20261129-overlay-v4';
+import {setupCampaignStudio} from './campaign-studio.js?v=20261129-adaptive-color';
 import {setupCookieStudio} from './cookie-studio.js';
 import {setupResellerOperations} from './resellers.js?v=20261125-cancel-zone';
 const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});

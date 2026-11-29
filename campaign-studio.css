@@ -175,3 +175,14 @@
  #shCampaignSection .sh-strip-smart:has(.sh-strip-code) .sh-strip-actions>*{min-height:29px}
 }
 @media(max-width:340px){#shCampaignSection .sh-strip-smart{gap:4px;padding-inline:5px}#shCampaignSection .sh-strip-smart .sh-strip-offer{font-size:11px}#shCampaignSection .sh-strip-smart .sh-strip-copy{flex-basis:0}#shCampaignSection .sh-strip-smart .sh-strip-cta{padding-inline:5px}}
+
+/* Saved campaign colors only; no geometry changes. */
+#shCampaignSection .sh-theme-desktop{--sh-bg:var(--sh-desktop-bg);--sh-accent:var(--sh-desktop-accent);--sh-text:var(--sh-desktop-text);--sh-sub:var(--sh-desktop-sub);--sh-cta:var(--sh-desktop-cta);--sh-ink:var(--sh-desktop-ink)}
+@media(max-width:700px){#shCampaignSection .sh-theme-mobile{--sh-bg:var(--sh-mobile-bg);--sh-accent:var(--sh-mobile-accent);--sh-text:var(--sh-mobile-text);--sh-sub:var(--sh-mobile-sub);--sh-cta:var(--sh-mobile-cta);--sh-ink:var(--sh-mobile-ink)}}
+#shCampaignSection .sh-strip-smart:is(.sh-theme-desktop,.sh-theme-mobile){background:var(--sh-bg,#241811)}
+#shCampaignSection .sh-strip-overlay:is(.sh-theme-desktop,.sh-theme-mobile):before{background:linear-gradient(90deg,var(--sh-bg,#241811) 0%,var(--sh-bg,#241811) 58%,transparent 100%)}
+#shCampaignSection .sh-strip-smart:is(.sh-theme-desktop,.sh-theme-mobile) .sh-strip-offer{color:var(--sh-accent,#ffe0a6);background:var(--sh-bg,#241811);text-shadow:none}
+#shCampaignSection .sh-strip-smart:is(.sh-theme-desktop,.sh-theme-mobile) .sh-strip-title{color:var(--sh-text,#fff);background:var(--sh-bg,#241811)}
+#shCampaignSection .sh-strip-smart:is(.sh-theme-desktop,.sh-theme-mobile) .sh-strip-context{color:var(--sh-sub,#f9e9d8);background:var(--sh-bg,#241811)}
+#shCampaignSection .sh-strip-smart:is(.sh-theme-desktop,.sh-theme-mobile) .sh-strip-cta{background:var(--sh-cta,#ffda9d);color:var(--sh-ink,#2b1b12);border-color:var(--sh-cta,#ffda9d)}
+#shCampaignSection .sh-strip-smart:is(.sh-theme-desktop,.sh-theme-mobile) .sh-strip-code{background:var(--sh-bg,#241811);color:var(--sh-text,#fff);border-color:var(--sh-accent,#ffe0a6)}
