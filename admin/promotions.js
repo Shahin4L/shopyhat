@@ -29,7 +29,7 @@ export function setupPromotions({db,roleCan,notify}){
       <div><label>Expires (optional)</label><input type="datetime-local" name="expires_at"></div></div>
       <div class="fieldrow"><div><label>Total redemption limit (optional)</label><input type="number" name="usage_limit" min="1" step="1" placeholder="Unlimited"></div>
       <div><label>Per mobile number limit (optional)</label><input type="number" name="per_customer_limit" min="1" step="1" placeholder="Unlimited"></div></div>
-      <div class="fieldrow"><div><label>Offer visibility</label><select name="is_public"><option value="false">Private — share code manually</option><option value="true">Public — show to shoppers</option></select></div><div><label>Public offer locations</label><label><input type="checkbox" name="show_product" checked style="width:auto"> Product details</label><label><input type="checkbox" name="show_cart" checked style="width:auto"> Cart</label><label><input type="checkbox" name="show_checkout" checked style="width:auto"> Checkout</label></div></div><label style="display:flex;gap:10px;align-items:center;margin:15px 0"><input type="checkbox" name="active" style="width:auto"> Publish / Active</label>
+      <label style="display:flex;gap:10px;align-items:center;margin:15px 0"><input type="checkbox" name="active" style="width:auto"> Publish / Active</label>
       <p class="muted">Only one code per order. Codes are checked against the final server-side cart, date, limits, and minimum order.</p>
       <div class="tools"><button type="submit" class="btn primary">Save Promotion</button><button type="button" class="btn" id="promoReset">Reset</button></div>
     </form></section>`;
@@ -52,7 +52,7 @@ export function setupPromotions({db,roleCan,notify}){
  function openEditor(id=null){
   if(!isAllowed())return;
   editId=id;const r=rows.find(x=>x.id===id)||null,form=$('promoForm');form.reset();
-  const vals=r||{code:'',title:'',discount_type:'percent',discount_value:10,min_order:0,max_discount:null,usage_limit:null,per_customer_limit:null,is_public:false,show_product:true,show_cart:true,show_checkout:true,active:false,starts_at:null,expires_at:null};
+  const vals=r||{code:'',title:'',discount_type:'percent',discount_value:10,min_order:0,max_discount:null,usage_limit:null,per_customer_limit:null,active:false,starts_at:null,expires_at:null};
   Object.keys(vals).forEach(key=>{const input=form.elements.namedItem(key);if(!input)return;
    if(input.type==='checkbox')input.checked=Boolean(vals[key]);
    else if(input.type==='datetime-local')input.value=dateInput(vals[key]);
@@ -67,7 +67,7 @@ export function setupPromotions({db,roleCan,notify}){
   try{
    const {data,error}=await db.from('sh_promotions').select('*').order('created_at',{ascending:false}).limit(300);
    if(error)throw error;rows=data||[];
-   $('promoRows').innerHTML=rows.map(r=>`<tr><td><b>${esc(r.code)}</b><div class="muted">${esc(r.title||'')} · ${r.is_public?'Public':'Private'}</div></td>
+   $('promoRows').innerHTML=rows.map(r=>`<tr><td><b>${esc(r.code)}</b><div class="muted">${esc(r.title||'')}</div></td>
     <td>${r.discount_type==='percent'?esc(r.discount_value)+'%':'৳'+esc(r.discount_value)}${r.max_discount?' · max ৳'+esc(r.max_discount):''}</td>
     <td>৳${esc(r.min_order)}</td><td>${fmtDate(r.starts_at)} — ${fmtDate(r.expires_at)}</td>
     <td>${r.used_count||0} / ${r.usage_limit||'∞'}</td><td><span class="pill">${liveStatus(r)}</span></td>
@@ -87,7 +87,7 @@ export function setupPromotions({db,roleCan,notify}){
   const starts=f.get('starts_at')?new Date(String(f.get('starts_at'))).toISOString():null;
   const expires=f.get('expires_at')?new Date(String(f.get('expires_at'))).toISOString():null;
   if(starts&&expires&&expires<=starts)return notify('promoMsg','Expiry must be later than start.',true);
-  const payload={code,title:String(f.get('title')||'').trim().slice(0,120),discount_type:type,discount_value:value,min_order:min,max_discount:optionalNum('max_discount'),usage_limit:optionalNum('usage_limit'),per_customer_limit:optionalNum('per_customer_limit'),starts_at:starts,expires_at:expires,is_public:f.get('is_public')==='true',show_product:f.has('show_product'),show_cart:f.has('show_cart'),show_checkout:f.has('show_checkout'),active:f.has('active'),updated_at:new Date().toISOString()};
+  const payload={code,title:String(f.get('title')||'').trim().slice(0,120),discount_type:type,discount_value:value,min_order:min,max_discount:optionalNum('max_discount'),usage_limit:optionalNum('usage_limit'),per_customer_limit:optionalNum('per_customer_limit'),starts_at:starts,expires_at:expires,active:f.has('active'),updated_at:new Date().toISOString()};
   if([payload.max_discount,payload.usage_limit,payload.per_customer_limit].some(x=>x!==null&&(!Number.isFinite(x)||x<=0)))return notify('promoMsg','Limits must be positive.',true);
   const btn=form.querySelector('[type=submit]');btn.disabled=true;
   try{const q=editId?db.from('sh_promotions').update(payload).eq('id',editId):db.from('sh_promotions').insert(payload);
