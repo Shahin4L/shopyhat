@@ -760,6 +760,12 @@ main{overflow:clip}
 .trust-copy{min-width:0;display:block}
 .facts .trust-copy b{display:block;color:var(--sh-coal);font:800 13.2px/1.4 var(--sans);margin:0 0 4px;letter-spacing:0}
 .facts .trust-copy small{display:block;color:#81776d;font:500 11.7px/1.6 var(--sans)}
+/* A single enabled category must not be squeezed into a 3-column mosaic. */
+.mosaic.sh-single-category{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(250px,350px)!important;}
+.mosaic.sh-single-category>.mt.big{grid-row:auto;grid-column:auto;min-width:0;}
+.mosaic.sh-single-category .mt .ml{left:clamp(18px,3vw,42px);right:clamp(18px,3vw,42px);max-width:min(70%,600px);}
+.mosaic.sh-single-category .mt .ml b{font-size:clamp(29px,4vw,50px);overflow-wrap:normal;word-break:normal;white-space:normal;}
+@media(max-width:600px){.mosaic.sh-single-category{grid-template-rows:minmax(235px,290px)!important}.mosaic.sh-single-category .mt .ml{max-width:85%}.mosaic.sh-single-category .mt .ml b{font-size:clamp(28px,8vw,40px)}}
 /* Collections — image-led, editorial but readable. */
 .collection-section{padding-top:80px}
 .mosaic{display:grid;grid-template-columns:1.17fr 1fr 1fr;grid-template-rows:repeat(2,minmax(205px,1fr));gap:14px}
@@ -1715,7 +1721,9 @@ function renderHome(){
   renderPublishedPartners();
   const cnt=id=>PRODUCTS.filter(p=>p.cat===id).length;
   const withPhoto=PRODUCTS.filter(p=>!!storefrontCover(p));
-  $("#mosaic").innerHTML=CATS.slice(0,5).map((c,i)=>{const p=withPhoto.find(x=>x.cat===c.id)||PRODUCTS.find(x=>x.cat===c.id)||withPhoto[0];
+  const visibleCategories=CATS.slice(0,5);
+  $("#mosaic").classList.toggle("sh-single-category",visibleCategories.length===1);
+  $("#mosaic").innerHTML=visibleCategories.map((c,i)=>{const p=withPhoto.find(x=>x.cat===c.id)||PRODUCTS.find(x=>x.cat===c.id)||withPhoto[0];
     return `<a class="mt ${i===0?"big":""}" href="#shop/${c.id}" aria-label="Shop ${esc(c.name)}"><div class="art">${p?storefrontArt(p):""}</div><span class="category-count">${cnt(c.id)} ${cnt(c.id)===1?"style":"styles"}</span><span class="ml"><b>${esc(catalogLabel(c))}</b><small>${c.note?esc(c.note):"Explore collection"}</small><span class="category-cta">Explore <span aria-hidden="true">↗</span></span></span></a>`}).join("");
   const sp=PRODUCTS.find(p=>catKey(p.cat)==="saree")||PRODUCTS[0]; $("#bandArt").innerHTML=sp?storefrontArt(sp):"";
   $("#fCats").innerHTML=CATS.map(c=>`<li><a href="#shop/${c.id}">${esc(catalogLabel(c))}</a></li>`).join("");
@@ -2459,11 +2467,15 @@ boot();
 <script src="./cookie-consent.js?v=20261129-1" defer></script>
 <script src="./visitor-analytics.js?v=20261129-consent" defer></script>
 <script src="./brand-about.js?v=20261122b" defer></script>
-<script src="./storefront-experience.js?v=20261127-journey-language" defer></script>
+<script src="./storefront-experience.js?v=20261129-campaign-placement-stable1" defer></script>
 <link rel="stylesheet" href="./campaign-privacy.css?v=20261129-1">
 <script src="./campaign-strip.js?v=20261129-below-trust-1" defer></script>
 <link rel="stylesheet" href="./product-dimension.css?v=20261128-photo-fidelity2">
 <script defer src="./product-dimension.js?v=20261127-draft1"></script>
 <script type="module" src="./customer-account.js?v=20261129-loading-fix1"></script>
+<script>/* Show a helpful recovery path if the external customer account module fails to load. */
+setTimeout(()=>{const section=document.getElementById('p-account');const stuck=section?.querySelector('.sh-account-loading');if(stuck&&!section.classList.contains('hidden')){stuck.textContent='Account is taking longer than expected. Please refresh to retry, or continue shopping without signing in.';stuck.setAttribute('role','alert');}},16000);
+</script>
+
 <script defer src="/shared-interaction.js?v=20261127-ux9-notice"></script></body>
 </html>
