@@ -3,7 +3,7 @@
 'use strict';
 const storageKey='sh_cookie_consent_v1',endpoint='https://xwfqgmgiunlxzvzoermn.supabase.co/rest/v1/sh_cookie_preferences_settings?select=*&id=eq.1',apikey='sb_publishable_Tk-PzYsM3YxnDsjicnMdzQ_mQsREdkP';
 let cfg={enabled:true,retention_days:180,notice_en:'We use essential storage to keep SHOPYHAT working. With your permission, optional analytics and marketing help us understand and improve your shopping experience. You can change your choices at any time.',notice_bn:'শপিহ্যাট সচল রাখতে প্রয়োজনীয় স্টোরেজ ব্যবহার করি। আপনার অনুমতিতে ঐচ্ছিক অ্যানালিটিক্স ও মার্কেটিং কেনাকাটার অভিজ্ঞতা বুঝতে ও উন্নত করতে সহায়তা করে। আপনি যেকোনো সময় আপনার পছন্দ পরিবর্তন করতে পারেন।'},banner=null,sessionChoice=null,returnFocus=null;
-function current(){try{const v=JSON.parse(localStorage.getItem(storageKey)||'null');return v&&v.expires>Date.now()?v:sessionChoice&&sessionChoice.expires>Date.now()?sessionChoice:null}catch{return sessionChoice&&sessionChoice.expires>Date.now()?sessionChoice:null}}
+function current(){try{const v=JSON.parse(localStorage.getItem(storageKey)||'null');return sessionChoice&&sessionChoice.expires>Date.now()?sessionChoice:v&&v.expires>Date.now()?v:null}catch{return sessionChoice&&sessionChoice.expires>Date.now()?sessionChoice:null}}
 function apply(choice){
  sessionChoice={analytics:!!choice.analytics,marketing:!!choice.marketing,expires:Date.now()+(Math.min(365,Math.max(1,Number(cfg.retention_days)||180)))*86400000,version:1};
  try{localStorage.setItem(storageKey,JSON.stringify(sessionChoice))}catch{}
@@ -36,7 +36,7 @@ async function load(){
  try{const r=await fetch(endpoint,{headers:{apikey},cache:'no-store',signal:controller.signal});if(r.ok){const a=await r.json();if(a[0])cfg={...cfg,...a[0]}}}catch{}finally{clearTimeout(timeout)}
  if(!current()&&cfg.enabled)display();
  const footer=document.querySelector('footer');if(footer&&!document.getElementById('shCookieSettingsLink')){const b=document.createElement('button');b.id='shCookieSettingsLink';b.className='sh-cookie-footer-btn';b.type='button';b.textContent=lang()?'কুকি সেটিংস':'Cookie settings';b.onclick=()=>display(true);footer.append(b)}
- let lastLanguage=lang();new MutationObserver(()=>{const next=lang();if(next===lastLanguage)return;lastLanguage=next;const b=document.getElementById('shCookieSettingsLink');if(b)b.textContent=next?'কুকি সেটিংস':'Cookie settings';if(banner&&!current()&&banner.querySelector('.sh-cookie-preferences')?.hidden)display();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ let lastLanguage=lang();new MutationObserver(()=>{const next=lang();if(next===lastLanguage)return;lastLanguage=next;const b=document.getElementById('shCookieSettingsLink');if(b)b.textContent=next?'কুকি সেটিংস':'Cookie settings';if(banner){const expanded=!banner.querySelector('.sh-cookie-preferences')?.hidden;const a=banner.querySelector('#shConsentAnalytics').checked,m=banner.querySelector('#shConsentMarketing').checked;display(expanded||!!current());if(banner){banner.querySelector('#shConsentAnalytics').checked=a;banner.querySelector('#shConsentMarketing').checked=m;}}}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',load,{once:true});else load();
 })();
