@@ -19,8 +19,9 @@ function render(){
  const shell=make('div','sh-strip-shell'),view=make('div','sh-strip-viewport');view.setAttribute('aria-roledescription','carousel');view.setAttribute('aria-label','SHOPYHAT campaign offers');
  slides.forEach((b,i)=>{
   const smart=b.presentation==='split';
-  const destination=smart&&uuid(b.id)&&(!b.target_url||b.target_url==='#shop'||b.product_rule!=='all')?'#campaign/'+b.id:(allowLink(b.target_url)?b.target_url:'#shop');
-  const slide=make('div','sh-strip-slide'+(smart?' sh-strip-smart':' sh-strip-artwork'));
+  const destination=uuid(b.id)&&(!b.target_url||b.target_url==='#shop'||b.product_rule!=='all')?'#campaign/'+b.id:(allowLink(b.target_url)?b.target_url:'#shop');
+  const hasArt=validImage(b.desktop_url)||validImage(b.mobile_url);
+  const slide=make('div','sh-strip-slide'+(smart?' sh-strip-smart'+(hasArt?' sh-strip-overlay':''):' sh-strip-artwork'));
   const title=clean(lang()?b.title_bn||b.title:b.title);
   if(smart){
     const headline=clean(lang()?b.discount_headline_bn||b.discount_headline:b.discount_headline).trim();
@@ -35,7 +36,7 @@ function render(){
     if(validImage(b.desktop_url)||validImage(b.mobile_url)){
       const pic=make('picture','sh-strip-thumb');
       if(validImage(b.mobile_url)){const src=make('source');src.media='(max-width:700px)';src.srcset=b.mobile_url;pic.append(src);}
-      const image=make('img');image.src=b.desktop_url||b.mobile_url;image.alt='';image.loading=i===0?'eager':'lazy';pic.append(image);slide.append(pic);
+      const image=make('img');image.src=validImage(b.desktop_url)?b.desktop_url:b.mobile_url;image.alt='';image.loading=i===0?'eager':'lazy';image.onerror=()=>{if(!validImage(b.desktop_url)||image.src===b.desktop_url){pic.remove();slide.classList.remove('sh-strip-overlay')}else{pic.querySelector('source')?.remove();image.src=b.desktop_url}};pic.append(image);slide.prepend(pic);
     }
     const actions=make('div','sh-strip-actions');
     if(/^[A-Z0-9_-]{3,32}$/.test(b.promo_code||'')){const c=make('button','sh-strip-code',b.promo_code+'  ⧉');c.type='button';c.title=lang()?'প্রমো কোড কপি করুন':'Copy promo code';c.setAttribute('aria-label','Copy promo code '+b.promo_code);c.onclick=()=>copyCode(b.promo_code,c);actions.append(c);}
@@ -67,6 +68,6 @@ async function load(){
  }catch(e){console.warn('Optional campaign content unavailable:',e.message);}
 }
 document.addEventListener('visibilitychange',()=>document.hidden?stop():play());
-window.addEventListener('shopyhat:languagechange',()=>{if(slides.length)render();});
+new MutationObserver(()=>{if(slides.length)render()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 load();
 })();
