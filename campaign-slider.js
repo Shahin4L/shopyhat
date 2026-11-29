@@ -23,7 +23,7 @@ function render(){
   const hasArt=validImage(b.desktop_url)||validImage(b.mobile_url);
   const slide=make('div','sh-strip-slide'+(smart?' sh-strip-smart'+(hasArt?' sh-strip-overlay':''):' sh-strip-artwork'));
   const title=clean(lang()?b.title_bn||b.title:b.title);
-  if(smart&&b.color_theme?.mode!=='signature'){const keys=['bg','accent','text','sub','cta','ink'];for(const [device,p] of [['desktop',b.color_theme?.desktop],['mobile',b.color_theme?.mobile]]){if(!p||!keys.every(k=>/^#[0-9a-f]{6}$/i.test(p[k]||'')))continue;slide.classList.add('sh-theme-'+device);for(const k of keys)slide.style.setProperty('--sh-'+device+'-'+k,p[k])}}
+  if(smart&&['auto','manual'].includes(b.color_theme?.mode)){const keys=['bg','accent','text','sub','cta','ink'];for(const [device,p] of [['desktop',b.color_theme?.desktop],['mobile',b.color_theme?.mobile]]){if(!p||!keys.every(k=>/^#[0-9a-f]{6}$/i.test(p[k]||'')))continue;slide.classList.add('sh-theme-'+device);for(const k of keys)slide.style.setProperty('--sh-'+device+'-'+k,p[k])}}
   if(smart){
     const headline=clean(lang()?b.discount_headline_bn||b.discount_headline:b.discount_headline).trim();
     const context=clean(lang()?b.subtitle_bn||b.subtitle:b.subtitle).trim();
