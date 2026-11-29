@@ -1728,8 +1728,8 @@ function renderHome(){
 }
 const F={cat:"all",sub:"all",q:"",sort:"new",max:0,sale:false};
 let campaignFilter=null,campaignRequest=0;
-async function loadCampaign(id){const seq=++campaignRequest;campaignFilter={pending:true};renderShop();try{const r=await fetch(SH_DB_URL+"/rest/v1/sh_campaign_banners?select=id,title,title_bn,product_rule,discount_min,discount_max,product_legacy_ids,category_slug&id=eq."+encodeURIComponent(id)+"&status=eq.published",{headers:{apikey:SH_DB_KEY},cache:"no-store"});if(!r.ok)throw Error("Campaign unavailable");const row=(await r.json())[0];if(seq!==campaignRequest)return;campaignFilter=row||{unavailable:true};renderShop()}catch(e){if(seq===campaignRequest){campaignFilter={unavailable:true};renderShop()}}}
-function campaignMatches(p){const c=campaignFilter;if(!c)return true;if(c.pending||c.unavailable)return false;if(c.product_rule==="manual")return (c.product_legacy_ids||[]).includes(p.legacyId);if(c.product_rule==="category")return p.cat===c.category_slug||p.subcat===c.category_slug;if(c.product_rule==="discount"){const d=p.old>0?100*(1-productDisplayPrice(p)/p.old):0;return d>=Number(c.discount_min)&&d<=Number(c.discount_max)}return true;}
+async function loadCampaign(id){const seq=++campaignRequest;campaignFilter={pending:true};renderShop();try{const r=await fetch(SH_DB_URL+"/rest/v1/sh_campaign_banners?select=id,title,title_bn,product_rule,discount_min,discount_max,product_legacy_ids,category_slug,starts_at,expires_at&id=eq."+encodeURIComponent(id)+"&status=eq.published",{headers:{apikey:SH_DB_KEY},cache:"no-store"});if(!r.ok)throw Error("Campaign unavailable");const row=(await r.json())[0];if(seq!==campaignRequest)return;campaignFilter=row&&(!row.starts_at||Date.parse(row.starts_at)<=Date.now())&&(!row.expires_at||Date.parse(row.expires_at)>Date.now())?row:{unavailable:true};renderShop()}catch(e){if(seq===campaignRequest){campaignFilter={unavailable:true};renderShop()}}}
+function campaignMatches(p){const c=campaignFilter;if(!c)return true;if(c.pending||c.unavailable)return false;if(c.product_rule==="manual")return (c.product_legacy_ids||[]).includes(p.legacyId);if(c.product_rule==="category")return p.cat===c.category_slug||p.subcat===c.category_slug;if(c.product_rule==="discount"){const price=productDisplayPrice(p),d=p.old>price&&price>0?Math.round(100*(1-price/p.old)):0;return d>0&&d>=Math.max(1,Number(c.discount_min))&&d<=Number(c.discount_max)}return c.product_rule==="all";}
 let maxPrice=1000;
 function productSearchText(p){
  const tr=window.SHOPYHAT_I18N?.translate;
@@ -2479,8 +2479,8 @@ async function boot(){
 if(/^\/account\/?$/.test(location.pathname)||location.hash.startsWith("#account"))route(true);
 boot();
 </script>
-<link rel="stylesheet" href="./campaign-studio.css?v=20261129-slim-v3">
-<script defer src="./campaign-slider.js?v=20261129-slim-v3"></script>
+<link rel="stylesheet" href="./campaign-studio.css?v=20261129-overlay-v4">
+<script defer src="./campaign-slider.js?v=20261129-overlay-v4"></script>
 <script src="./i18n.js?v=20261127-bilingual-3" defer></script>
 <script src="./policy-live.js?v=20261127-legal-v2" defer></script>
 <script src="./customer-care.js?v=20261126-order-report" defer></script>
