@@ -189,8 +189,8 @@ async function refresh(){notice('appMsg','Loading live data…');
  orders=orders.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
  try{await withTimeout(loadAudit(),12000)}catch(e){failed.push('Audit log: '+e.message);console.warn('Audit log not loaded:',e.message)}
  if(roleCan('owner','manager')){
-  try{await branding.reload()}catch(e){failed.push('Branding: '+e.message)}
-  try{await catalog.reload()}catch(e){failed.push('Categories: '+e.message)}
+  try{await withTimeout(branding.reload(),12000)}catch(e){failed.push('Branding: '+e.message)}
+  try{await withTimeout(catalog.reload(),12000)}catch(e){failed.push('Categories: '+e.message)}
  }
  if(roleCan('owner','manager')){try{const r=await db.rpc('sh_admin_archive_health');archiveHealth=r.error?null:r.data}catch(e){archiveHealth=null}}else archiveHealth=null;
  if(roleCan('owner','manager')){try{const response=await db.from('sh_archive_requests').select('id,requested_at,requested_by,database_bytes,eligible_audit_rows,status').order('requested_at',{ascending:false}).limit(20);archiveRequests=response.error?[]:(response.data||[])}catch(e){archiveRequests=[]}}else archiveRequests=[];
