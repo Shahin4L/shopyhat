@@ -1,29 +1,17 @@
-/* Isolated responsive consent panel; no storefront layout changes. */
-#shCookieBanner{position:fixed;z-index:10010;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));width:min(1280px,calc(100% - 48px));max-height:calc(100dvh - 36px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;background:#fff;color:#24211e;border:1px solid #ddd6cc;border-radius:18px;box-shadow:0 16px 55px #0003;font:14px/1.55 system-ui,'Hind Siliguri',sans-serif;text-align:left}
-#shCookieBanner *{box-sizing:border-box}
-#shCookieBanner .sh-cookie-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,auto);align-items:center;gap:20px 32px;padding:24px 28px}
-#shCookieBanner .sh-cookie-intro{display:flex;gap:16px;align-items:flex-start;min-width:0}
-#shCookieBanner .sh-cookie-mark{display:grid;place-items:center;flex:0 0 44px;height:44px;border-radius:12px;background:#f5eee5;color:#78532f}
-#shCookieBanner .sh-cookie-copy{min-width:0;overflow-wrap:anywhere}
-#shCookieBanner .sh-cookie-kicker{font-size:10px;font-weight:750;letter-spacing:.12em;color:#776653;margin-bottom:4px}
-#shCookieBanner h2{font:700 21px/1.25 inherit;font-family:inherit;font-size:21px;font-weight:700;letter-spacing:normal;margin:0 0 6px;color:inherit}
-#shCookieBanner p{margin:0 0 7px;font-size:14px;line-height:1.6;color:#514d48}
-#shCookieBanner .sh-cookie-policy{font-size:13px;color:#794c28;text-decoration:underline;text-underline-offset:3px}
-#shCookieBanner .sh-cookie-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0;align-items:stretch}
-#shCookieBanner .sh-cookie-button{font:650 13px/1.35 system-ui,'Hind Siliguri',sans-serif;min-height:46px;padding:10px 16px;border:1px solid #292623;border-radius:8px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
-#shCookieBanner .sh-cookie-primary{background:#292623;color:#fff}
-#shCookieBanner .sh-cookie-manage{background:#fff;color:#292623;grid-column:1/-1;border-color:#bdb6ad}
-#shCookieBanner .sh-cookie-button:hover{filter:brightness(.94)}
-#shCookieBanner .sh-cookie-preferences{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;border-top:1px solid #e8e2db;padding-top:18px}
-#shCookieBanner [hidden]{display:none!important}
-#shCookieBanner .sh-cookie-option{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px;border:1px solid #e5dfd7;border-radius:10px;min-width:0;margin:0;background:#faf9f7}
-#shCookieBanner .sh-cookie-option-copy{min-width:0;overflow-wrap:anywhere}
-#shCookieBanner .sh-cookie-option strong{display:block;font-size:14px;color:#292623}
-#shCookieBanner .sh-cookie-option small{display:block;font-size:12px;color:#615c55;margin-top:4px;line-height:1.5}
-#shCookieBanner .sh-cookie-toggle{appearance:auto;accent-color:#292623;flex:0 0 20px;width:20px;height:20px;margin:0;cursor:pointer}
-#shCookieBanner :is(button,a,input):focus-visible,.sh-cookie-footer-btn:focus-visible{outline:3px solid #b77939;outline-offset:3px}
-.sh-cookie-footer-btn{display:inline-block;background:transparent;border:0;padding:0;color:inherit;text-align:left;cursor:pointer;font:inherit;text-decoration:underline;text-underline-offset:3px}
-@media(max-width:900px){#shCookieBanner .sh-cookie-body{grid-template-columns:1fr;gap:16px;padding:20px}#shCookieBanner .sh-cookie-preferences{grid-template-columns:1fr}#shCookieBanner .sh-cookie-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:520px){#shCookieBanner{width:calc(100% - 20px);bottom:max(10px,env(safe-area-inset-bottom));max-height:calc(100dvh - 20px);border-radius:14px}#shCookieBanner .sh-cookie-body{padding:16px;gap:14px}#shCookieBanner .sh-cookie-intro{gap:10px}#shCookieBanner .sh-cookie-mark{flex-basis:34px;height:34px;border-radius:8px}#shCookieBanner .sh-cookie-mark svg{width:20px;height:20px}#shCookieBanner h2{font-size:18px}#shCookieBanner p{font-size:13px}#shCookieBanner .sh-cookie-button{padding:10px 8px;font-size:12px}#shCookieBanner .sh-cookie-option{padding:10px}}
-@media(max-width:340px){#shCookieBanner .sh-cookie-actions{grid-template-columns:1fr}#shCookieBanner .sh-cookie-mark{display:none}}
+/* SHOPYHAT Cookie & Privacy Studio: isolated from storefront layout. */
+#shCookieBanner{position:fixed;bottom:16px;left:16px;z-index:10010;width:min(550px,calc(100vw - 32px));border:1px solid #e9dfd4;border-radius:16px;box-shadow:0 14px 45px #0004;background:#fff;color:#29221d;font:14px/1.55 system-ui,sans-serif}
+#shCookieBanner .sh-cookie-body{padding:20px}
+#shCookieBanner strong{font-size:19px}
+#shCookieBanner p{margin:8px 0 5px}
+#shCookieBanner a{font-size:12px;color:#8b451c;text-decoration:underline}
+#shCookieBanner .sh-cookie-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#shCookieBanner button{border:1px solid #dad5cf;border-radius:8px;background:#f9f7f4;color:#27211b;padding:9px 12px;min-height:42px;cursor:pointer;font-weight:700}
+#shCookieBanner button:first-child{background:#1d1b1a;color:#fff}
+#shCookieBanner .sh-cookie-preferences{margin-top:12px;border-top:1px solid #eee;padding-top:10px}
+#shCookieBanner .sh-cookie-preferences[hidden]{display:none}
+#shCookieBanner label{display:block;margin:6px 0}
+#shCookieBanner input{width:auto}
+#shCookieBanner :is(button,a,input):focus-visible{outline:3px solid #ed9e5a;outline-offset:2px}
+.sh-cookie-footer-btn{display:inline-flex;margin:10px;border:1px solid currentColor;background:transparent;border-radius:8px;padding:8px 12px;color:inherit;cursor:pointer;font:inherit}
+@media(max-width:650px){#shCookieBanner{left:8px;bottom:8px;width:calc(100vw - 16px)}#shCookieBanner .sh-cookie-body{padding:14px}}
 @media(prefers-reduced-motion:reduce){#shCookieBanner *{animation:none!important;transition:none!important}}

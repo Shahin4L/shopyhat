@@ -6,7 +6,7 @@ import {setupCatalogManager} from './catalog.js';
 import {setupExperienceStudio} from './experience.js?v=20261127-gallery-v6';
 import {setupPromotions} from './promotions.js?v=20261129-promo-v2';
 import {setupCampaignStudio} from './campaign-studio.js?v=20261129-slim-v3';
-import {setupCookieStudio} from './cookie-studio.js?v=20261129-cookie-v2';
+import {setupCookieStudio} from './cookie-studio.js';
 import {setupResellerOperations} from './resellers.js?v=20261125-cancel-zone';
 const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id);
