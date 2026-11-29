@@ -1718,7 +1718,7 @@ function renderHome(){
   renderPublishedPartners();
   const cnt=id=>PRODUCTS.filter(p=>p.cat===id).length;
   const withPhoto=PRODUCTS.filter(p=>!!storefrontCover(p));
-  $("#mosaic").innerHTML=CATS.slice(0,5).map((c,i)=>{const p=withPhoto.find(x=>x.cat===c.id)||PRODUCTS.find(x=>x.cat===c.id)||withPhoto[0];
+  $("#mosaic").innerHTML=CATS.map((c,i)=>{const p=withPhoto.find(x=>x.cat===c.id)||PRODUCTS.find(x=>x.cat===c.id);
     return `<a class="mt ${i===0?"big":""}" href="#shop/${c.id}" aria-label="Shop ${esc(c.name)}"><div class="art">${p?storefrontArt(p):""}</div><span class="category-count">${cnt(c.id)} ${cnt(c.id)===1?"style":"styles"}</span><span class="ml"><b>${esc(catalogLabel(c))}</b><small>${c.note?esc(c.note):"Explore collection"}</small><span class="category-cta">Explore <span aria-hidden="true">↗</span></span></span></a>`}).join("");
   const sp=PRODUCTS.find(p=>catKey(p.cat)==="saree")||PRODUCTS[0]; $("#bandArt").innerHTML=sp?storefrontArt(sp):"";
   $("#fCats").innerHTML=CATS.map(c=>`<li><a href="#shop/${c.id}">${esc(catalogLabel(c))}</a></li>`).join("");
@@ -2456,8 +2456,8 @@ async function boot(){
 if(/^\/account\/?$/.test(location.pathname)||location.hash.startsWith("#account"))route(true);
 boot();
 </script>
-<link rel="stylesheet" href="./campaign-studio.css?v=20261129-responsive3">
-<script defer src="./campaign-slider.js?v=20261129-responsive3"></script>
+<link rel="stylesheet" href="./campaign-studio.css?v=20261129-compact-v2">
+<script defer src="./campaign-slider.js?v=20261129-compact-v2"></script>
 <script src="./i18n.js?v=20261127-bilingual-3" defer></script>
 <script src="./policy-live.js?v=20261127-legal-v2" defer></script>
 <script src="./customer-care.js?v=20261126-order-report" defer></script>
