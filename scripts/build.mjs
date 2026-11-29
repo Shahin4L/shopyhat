@@ -8,6 +8,8 @@ for (const f of ['_redirects','robots.txt','sitemap.xml','index.html','account-c
 }
 await cp('admin',join(out,'admin'),{recursive:true});
 await cp('reseller',join(out,'reseller'),{recursive:true});
+// Static SEO fallbacks are additive; storefront and admin are left unchanged.
+await cp('catalog',join(out,'catalog'),{recursive:true});
 for (const name of await readdir('assets').catch(()=>[])) {
   if (!name.startsWith('.')) {
     await mkdir(join(out,'assets'),{recursive:true});
@@ -24,4 +26,6 @@ for (const f of ['_redirects','index.html','admin.html','i18n.js','customer-care
   const data=await stat(join(out,f));
   if(data.size===0) throw new Error('Empty file: '+f);
 }
+const catalogIndex=await readFile(join(out,'catalog','index.html'),'utf8');
+if(!catalogIndex.includes('CollectionPage')) throw new Error('SEO catalog missing');
 console.log('SHOPYHAT static build OK — /dist with website and secure admin.');
