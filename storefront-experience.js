@@ -128,13 +128,6 @@ function applyDesign(){
    let target=after;
    for(const id of order){const node=present[id];if(node){target.after(node);target=node}}
   }
-  // The banner studio owns this strip independently of the legacy campaign text.
-  // Reordering sections can otherwise move it away from the delivery promises.
-  const studioStrip=home.querySelector('#shCampaignStrip');
-  const trustSection=home.querySelector('.facts');
-  if(studioStrip&&trustSection&&trustSection.nextElementSibling!==studioStrip){
-   trustSection.after(studioStrip);
-  }
  }
 }
 
