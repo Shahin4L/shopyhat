@@ -987,7 +987,7 @@ main{overflow:clip}
 <link rel="stylesheet" href="./storefront-experience.css?v=20261127-shop-compact">
 <link rel="stylesheet" href="./customer-account.css?v=20261126-address-book">
 <style>.footer-policy-menu summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:220px;padding:4px 0}.footer-policy-menu summary::-webkit-details-marker{display:none}.footer-policy-menu summary::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-right:4px}.footer-policy-menu[open] summary::after{transform:rotate(225deg)}.footer-policy-menu ul{padding:8px 0 0 12px;border-left:1px solid #746b60;margin-top:5px}.footer-policy-menu a{display:block;padding:3px 0}.footer-policy-menu summary:focus-visible,.footer-policy-menu a:focus-visible{outline:2px solid #f59e42;outline-offset:3px}</style>
-<style>.sh-offer-discovery{margin:10px 0;padding:12px;border:1px solid var(--line,#dedbd5);border-radius:10px;font-size:13px;line-height:1.45}.sh-offer-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:9px;margin-top:8px;border-top:1px solid var(--line,#dedbd5)}.sh-offer-item>div{min-width:0;overflow-wrap:anywhere}.sh-offer-item small{display:block;color:var(--muted);font-size:12px}.sh-offer-item button{flex-shrink:0;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;padding:7px 10px;cursor:pointer}.sh-offer-item button:disabled{opacity:.5;cursor:not-allowed}</style></head>
+</head>
 <body>
 
 <div class="ann"><span class="ann-copy">Cash on delivery across Bangladesh. <b>Damaged or wrong item? Notify us within 24 hours of delivery.</b></span></div>
@@ -1807,7 +1807,7 @@ function drawProduct(){
     <div style="font-size:13.5px;color:var(--muted)"><a href="#shop/${p.cat}" data-close class="link" style="font-weight:500">${esc(catName(p.cat))}</a></div>
     <h2>${esc(p.name)}</h2>
     <div class="price"><b>${money(selectedPrice)}</b>${sale&&p.old>selectedPrice?`<s>${money(p.old)}</s><em>You save ${money(p.old-selectedPrice)}</em>`:""}</div>
-    ${shOfferPanel("product")}<p>${esc(p.desc)}</p>
+    <p>${esc(p.desc)}</p>
     <div><div class="lbl">Select colour <span>${esc(col.n)}${selectedStock!==null?" · "+(selectedStock?selectedStock+" available":"Sold out"):""}</span></div><div class="swatches" role="group" aria-label="Available colours">${p.colors.map((c,i)=>`<button class="sw ${i===ci?"on":""}" data-ci="${i}" title="${esc(c.n)}" aria-label="${esc(c.n)}" aria-pressed="${i===ci}"><span class="sw-dot" style="background:${/^#[0-9a-f]{6}$/i.test(c.h)?c.h:'#b8aca1'}" aria-hidden="true"></span><span class="sw-name">${esc(c.n)}</span></button>`).join("")}</div></div>
     ${p.sizes?`<div><div class="lbl">Size</div><div class="sizes">${p.sizes.map(z=>`<button class="sz ${z===size?"on":""}" data-sz="${z}">${z}</button>`).join("")}</div></div>`:""}
     <div><div class="lbl">Quantity</div><div class="qty"><button data-q="-1" aria-label="Decrease">−</button><span>${qty}</span><button data-q="1" aria-label="Increase">+</button></div></div>
@@ -1844,25 +1844,6 @@ function addToCart(id,color,size,qty){
   saveCart();renderCart();toast("Added to your cart");
 }
 function cartLines(){return cart.map(i=>({...i,p:byId(i.id)})).filter(i=>i.p).map(i=>({...i,unitPrice:variantPrice(i.p,i.color)}))}
-function shOfferBn(){return document.documentElement.lang.toLowerCase().startsWith('bn')}
-function shOfferPanel(location,sub=0){return '<div data-sh-offers="'+location+'" data-sh-sub="'+Number(sub||0)+'"></div>'}
-let shOfferRequest=null;
-function shRefreshOffers(){
- if(!shOfferRequest)shOfferRequest=fetch(SH_DB_URL+'/rest/v1/rpc/sh_public_offers',{method:'POST',headers:{'Content-Type':'application/json',apikey:SH_DB_KEY},body:'{}',cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Offers unavailable');return r.json()}).catch(()=>[]).finally(()=>{shOfferRequest=null});
- shOfferRequest.then(rows=>{if(!Array.isArray(rows))return;document.querySelectorAll('[data-sh-offers]').forEach(host=>{
- const location=host.dataset.shOffers,sub=Number(host.dataset.shSub),bn=shOfferBn(),offers=rows.filter(o=>o['show_'+location]&&(!o.expires_at||Date.parse(o.expires_at)>Date.now()));
- host.innerHTML=offers.length?'<section class="sh-offer-discovery" aria-label="'+(bn?'প্রযোজ্য অফার':'Available offers')+'"><strong>'+ (bn?'প্রযোজ্য অফার':'Available offers')+'</strong>'+offers.map(o=>{
- const code=String(o.code), eligible=sub>=Number(o.min_order), discount=Math.max(0,Math.min(sub,o.max_discount==null?Infinity:Number(o.max_discount),o.discount_type==='percent'?Math.round(sub*Number(o.discount_value))/100:Number(o.discount_value)));
- const label=o.discount_type==='percent'?Number(o.discount_value)+'%':money(Number(o.discount_value));
- const terms=(bn?'অতিরিক্ত ছাড় ':'Extra savings ')+label+' · '+(bn?'সর্বনিম্ন অর্ডার ':'Minimum order ')+money(Number(o.min_order))+(o.max_discount!=null?' · '+(bn?'সর্বোচ্চ ছাড় ':'Max discount ')+money(Number(o.max_discount)):'');
- const detail=location==='product'?(bn?'চেকআউটে ব্যবহার করুন':'Use at checkout'):eligible?(bn?'সম্ভাব্য সাশ্রয় ':'Potential savings ')+money(discount):(bn?'আরও যোগ করুন ':'Add ')+money(Number(o.min_order)-sub)+(bn?' পণ্য':' more');
- return '<div class="sh-offer-item"><div><b>'+esc(code)+'</b><small>'+esc(terms)+'</small><small>'+esc(detail)+'</small></div>'+(location==='checkout'?'<button type="button" data-sh-use-offer="'+esc(code)+'" '+(!eligible?'disabled':'')+'>'+(bn?'ব্যবহার করুন':'Use code')+'</button>':'<button type="button" data-sh-copy-offer="'+esc(code)+'">'+(bn?'কপি':'Copy')+'</button>')+'</div>';
- }).join('')+'</section>':'';
- });});
-}
-document.addEventListener('click',e=>{const use=e.target.closest('[data-sh-use-offer]'),copy=e.target.closest('[data-sh-copy-offer]');if(use&&!use.disabled){const input=document.querySelector('#kPromo');if(input){input.value=use.dataset.shUseOffer;applyCheckoutPromo()}}if(copy){if(navigator.clipboard?.writeText)navigator.clipboard.writeText(copy.dataset.shCopyOffer).then(()=>toast(shOfferBn()?'কোড কপি হয়েছে':'Code copied')).catch(()=>toast(copy.dataset.shCopyOffer));else toast(copy.dataset.shCopyOffer)}});
-new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('[data-sh-offers]')||n.querySelector?.('[data-sh-offers]')))))shRefreshOffers()}).observe(document.body,{childList:true,subtree:true});
-new MutationObserver(()=>shRefreshOffers()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 function subtotal(){return cartLines().reduce((s,i)=>s+i.unitPrice*i.qty,0)}
 let promoQuote=null,promoQuoteBusy=false;
 function couponInfo(sub){
@@ -1933,9 +1914,10 @@ function renderCart(){
     (more.length?`<div class="up"><div class="lbl">Add something else</div><div class="row2">${more.map(p=>`<div class="u" data-open="${p.id}"><div class="art">${storefrontArt(p)}</div><b>${esc(p.name)}</b><small>${money(productDisplayPrice(p))}</small></div>`).join("")}</div></div>`:"");
   const sub=subtotal(), cp=couponInfo(sub), fd=CONFIG.freeDeliveryOver;
   const free=fd>0?`<div style="margin-bottom:12px;font-size:13.5px">${sub>=fd?"You have free delivery.":`Add ${money(fd-sub)} more for free delivery.`}<div class="ship-bar"><i style="width:${Math.min(100,sub/fd*100)}%"></i></div></div>`:"";
-  foot.innerHTML=`${free}${shOfferPanel("cart",sub)}
+  foot.innerHTML=`${free}<div class="coupon"><input id="cpIn" placeholder="Coupon code" value="${esc(lastCoupon)}" aria-label="Coupon code"><button id="cpBtn">Apply</button></div>
+  <div class="err" id="cpErr">${lastCoupon&&!cp.ok?esc(cp.msg||"This coupon code is not valid."):""}</div>
   <div class="line-r"><span>Subtotal</span><b>${money(sub)}</b></div>
-  
+  ${cp.ok?`<div class="line-r" style="color:var(--ok)"><span>Coupon ${esc(lastCoupon.toUpperCase())}</span><b>−${money(cp.amt)}</b></div>`:""}
   <div class="line-r"><span>Delivery</span><span style="color:var(--muted)">${money(CONFIG.delivery.dhaka)} Dhaka / ${money(CONFIG.delivery.outside)} outside</span></div>
   <div class="cart-reassurance">No account needed · Confirm your total at checkout</div>
   <button class="btn block" id="goCo" style="margin-top:12px">Continue to checkout <span aria-hidden="true">→</span></button>`;
@@ -2002,7 +1984,7 @@ function openCheckout(){
     <button class="btn block" type="submit" id="placeBtn">Place order <span aria-hidden="true">→</span></button>
     <p class="checkout-footnote">Your delivery charge is included in the total shown in the order summary.</p>
   </form>
-  <div class="s"><div class="summary-heading"><span class="summary-icon" aria-hidden="true">◈</span><div><span class="summary-kicker">YOUR SELECTION</span><h2 style="font-size:28px">Order summary</h2></div></div><div id="coSum"></div><div class="sh-checkout-promo"><label for="kPromo">Have a promo code?</label><div class="sh-checkout-promo-row"><input id="kPromo" type="text" maxlength="32" placeholder="Enter code" value="${esc(lastCoupon)}" autocomplete="off"><button type="button" id="kPromoBtn">Apply</button><button type="button" id="kPromoClear" aria-label="Remove promo code" title="Remove promo code">×</button></div><p id="kPromoMsg" role="status" class="sh-checkout-promo-message">${lastCoupon?(couponInfo(subtotal()).ok?"Promo applied":"Verify promo before placing your order"):""}</p>${shOfferPanel("checkout",subtotal())}</div><p class="summary-hint">Confirm your selected colours, quantities and delivery area before placing your order.</p></div>`;
+  <div class="s"><div class="summary-heading"><span class="summary-icon" aria-hidden="true">◈</span><div><span class="summary-kicker">YOUR SELECTION</span><h2 style="font-size:28px">Order summary</h2></div></div><div id="coSum"></div><div class="sh-checkout-promo"><label for="kPromo">Have a promo code?</label><div class="sh-checkout-promo-row"><input id="kPromo" type="text" maxlength="32" placeholder="Enter code" value="${esc(lastCoupon)}" autocomplete="off"><button type="button" id="kPromoBtn">Apply</button><button type="button" id="kPromoClear" aria-label="Remove promo code" title="Remove promo code">×</button></div><p id="kPromoMsg" role="status" class="sh-checkout-promo-message">${lastCoupon?(couponInfo(subtotal()).ok?"Promo applied":"Verify promo before placing your order"):""}</p></div><p class="summary-hint">Confirm your selected colours, quantities and delivery area before placing your order.</p></div>`;
   window.SHOPYHAT_CUSTOMER?.bindCheckoutAddresses?.($("#coForm"));
   renderSummary();openModal("coModal");
   if(CONFIG.turnstileSiteKey){
@@ -2020,9 +2002,9 @@ function calcTotals(){
   return{sub,disc:cp.ok?cp.amt:0,ship,total:sub-(cp.ok?cp.amt:0)+ship,zone};
 }
 function renderSummary(){
-  const t=calcTotals(),regular=cartLines().reduce((sum,i)=>sum+Math.max(i.unitPrice,Number(i.p.old)||0)*i.qty,0),productSaving=regular-t.sub;
+  const t=calcTotals();
   $("#coSum").innerHTML=cartLines().map(i=>`<div class="mini"><div class="art">${variantArt(i.p,i.color)}</div><div>${esc(i.p.name)}<small>${esc(i.color)}${i.size?", "+esc(i.size):""} × ${i.qty}</small></div><b>${money(i.unitPrice*i.qty)}</b></div>`).join("")+
-  `<div style="margin-top:14px">${productSaving>0?`<div class="line-r"><span>Regular price</span><b>${money(regular)}</b></div><div class="line-r" style="color:var(--ok)"><span>Product discount</span><b>−${money(productSaving)}</b></div>`:""}<div class="line-r"><span>Subtotal</span><b>${money(t.sub)}</b></div>${t.disc?`<div class="line-r" style="color:var(--ok)"><span>Additional promo discount</span><b>−${money(t.disc)}</b></div>`:""}<div class="line-r"><span>Delivery</span><b>${t.ship?money(t.ship):"Free"}</b></div><div class="line-r tot"><span>Total</span><span>${money(t.total)}</span></div>${productSaving+t.disc>0?`<div class="line-r" style="color:var(--ok)"><span>Total savings</span><b>${money(productSaving+t.disc)}</b></div>`:""}</div>`;
+  `<div style="margin-top:14px"><div class="line-r"><span>Subtotal</span><b>${money(t.sub)}</b></div>${t.disc?`<div class="line-r" style="color:var(--ok)"><span>Coupon</span><b>−${money(t.disc)}</b></div>`:""}<div class="line-r"><span>Delivery</span><b>${t.ship?money(t.ship):"Free"}</b></div><div class="line-r tot"><span>Total</span><span>${money(t.total)}</span></div></div>`;
   updatePayInfo();
 }
  function isConfiguredMFS(number){return /^01[3-9]\d{8}$/.test(String(number||'').replace(/[\s-]/g,''))}
