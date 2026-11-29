@@ -12,30 +12,42 @@ const uuid=x=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.
 let slides=[],index=0,interval=6000,timer=null,autoplay=true;
 const make=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!=null)el.textContent=txt;return el;};
 function stop(){if(timer){clearInterval(timer);timer=null;}}
-function advance(n){if(!slides.length)return;index=(n+slides.length)%slides.length;root.querySelectorAll('.sh-campaign-slide').forEach((s,i)=>{const on=i===index;s.classList.toggle('is-current',on);s.setAttribute('aria-hidden',on?'false':'true');s.querySelectorAll('a,button').forEach(a=>a.tabIndex=on?0:-1);});root.querySelectorAll('[data-campaign-dot]').forEach((d,i)=>d.setAttribute('aria-current',String(i===index)));const c=root.querySelector('.sh-campaign-count');if(c)c.textContent=(index+1)+' / '+slides.length;}
+function advance(n){if(!slides.length)return;index=(n+slides.length)%slides.length;root.querySelectorAll('.sh-strip-slide').forEach((s,i)=>{const on=i===index;s.classList.toggle('is-current',on);s.setAttribute('aria-hidden',on?'false':'true');s.querySelectorAll('a,button').forEach(a=>a.tabIndex=on?0:-1);});root.querySelectorAll('[data-campaign-dot]').forEach((d,i)=>d.setAttribute('aria-current',String(i===index)));const c=root.querySelector('.sh-strip-count');if(c)c.textContent=(index+1)+' / '+slides.length;}
 function play(){stop();if(autoplay&&slides.length>1&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)timer=setInterval(()=>advance(index+1),interval);}
-async function copyCode(code,button){try{await navigator.clipboard.writeText(code);button.textContent=lang()?'কপি হয়েছে ✓':'Copied ✓';setTimeout(()=>button.textContent=code+'  ⧉',2000);}catch(e){button.textContent=code;}}
+async function copyCode(code,button){try{await navigator.clipboard.writeText(code);button.textContent=lang()?'কপি হয়েছে ✓':'Copied ✓';setTimeout(()=>button.textContent=code+'  ⧉',2000);}catch(e){button.textContent=lang()?'কপি করা যায়নি: '+code:'Copy unavailable: '+code;}}
 function render(){
- const shell=make('div','sh-campaign-shell'),view=make('div','sh-campaign-viewport');view.setAttribute('aria-roledescription','carousel');view.setAttribute('aria-label','SHOPYHAT campaign offers');
+ const shell=make('div','sh-strip-shell'),view=make('div','sh-strip-viewport');view.setAttribute('aria-roledescription','carousel');view.setAttribute('aria-label','SHOPYHAT campaign offers');
  slides.forEach((b,i)=>{
-  const premium=b.presentation==='split';
-  const destination=premium&&uuid(b.id)?'#campaign/'+b.id:(allowLink(b.target_url)?b.target_url:'#shop');
-  const slide=make('div','sh-campaign-slide'+(premium?' sh-campaign-split':'')),image=make('a','sh-campaign-image'),picture=make('picture');
-  image.href=destination;image.setAttribute('aria-label',clean(lang()?b.title_bn||b.title:b.title));
-  if(destination.startsWith('https://')){image.target='_blank';image.rel='noopener noreferrer';}
-  if(validImage(b.mobile_url)){const source=make('source');source.media='(max-width:700px)';source.srcset=b.mobile_url;picture.append(source);}
-  const img=make('img');img.src=b.desktop_url||b.mobile_url;img.alt=clean(lang()?b.title_bn||b.title:b.title);img.loading=i===0?'eager':'lazy';img.decoding='async';picture.append(img);image.append(picture);slide.append(image);
-  if(premium){
-    const copy=make('div','sh-campaign-copy'),eyebrow=make('span','sh-campaign-eyebrow','SHOPYHAT · EXCLUSIVE'),h=make('h2',null,lang()?b.title_bn||b.title:b.title),p=make('p',null,lang()?b.subtitle_bn||b.subtitle:b.subtitle),actions=make('div','sh-campaign-actions'),cta=make('a','sh-campaign-cta',lang()?b.cta_bn||b.cta_text||'Shop offers':b.cta_text||'Shop offers');
-    cta.href=destination;if(destination.startsWith('https://')){cta.target='_blank';cta.rel='noopener noreferrer';}
-    copy.append(eyebrow,h);if(p.textContent)copy.append(p);actions.append(cta);
-    if(/^[A-Z0-9_-]{3,32}$/.test(b.promo_code||'')){const c=make('button','sh-campaign-code',b.promo_code+'  ⧉');c.type='button';c.title='Copy promo code — eligibility checked at checkout';c.setAttribute('aria-label','Copy promo code '+b.promo_code);c.onclick=()=>copyCode(b.promo_code,c);actions.append(c);}
-    copy.append(actions);slide.append(copy);
+  const smart=b.presentation==='split';
+  const destination=smart&&uuid(b.id)&&(!b.target_url||b.target_url==='#shop'||b.product_rule!=='all')?'#campaign/'+b.id:(allowLink(b.target_url)?b.target_url:'#shop');
+  const slide=make('div','sh-strip-slide'+(smart?' sh-strip-smart':' sh-strip-artwork'));
+  const title=clean(lang()?b.title_bn||b.title:b.title);
+  if(smart){
+    const headline=clean(lang()?b.discount_headline_bn||b.discount_headline:b.discount_headline).trim();
+    const context=clean(lang()?b.subtitle_bn||b.subtitle:b.subtitle).trim();
+    if(headline)slide.append(make('strong','sh-strip-offer',headline));
+    if(b.show_title!==false||context){
+      const copy=make('div','sh-strip-copy');
+      if(b.show_title!==false&&title)copy.append(make('strong','sh-strip-title',title));
+      if(context)copy.append(make('span','sh-strip-context',context));
+      if(copy.childElementCount)slide.append(copy);
+    }
+    if(validImage(b.desktop_url)||validImage(b.mobile_url)){
+      const pic=make('picture','sh-strip-thumb');
+      if(validImage(b.mobile_url)){const src=make('source');src.media='(max-width:700px)';src.srcset=b.mobile_url;pic.append(src);}
+      const image=make('img');image.src=b.desktop_url||b.mobile_url;image.alt='';image.loading=i===0?'eager':'lazy';pic.append(image);slide.append(pic);
+    }
+    const actions=make('div','sh-strip-actions');
+    if(/^[A-Z0-9_-]{3,32}$/.test(b.promo_code||'')){const c=make('button','sh-strip-code',b.promo_code+'  ⧉');c.type='button';c.title=lang()?'প্রমো কোড কপি করুন':'Copy promo code';c.setAttribute('aria-label','Copy promo code '+b.promo_code);c.onclick=()=>copyCode(b.promo_code,c);actions.append(c);}
+    const cta=make('a','sh-strip-cta',(lang()?b.cta_bn||b.cta_text:b.cta_text)||(lang()?'কিনুন':'Shop now'));cta.href=destination;cta.setAttribute('aria-label',cta.textContent+' — '+title);if(destination.startsWith('https://')){cta.target='_blank';cta.rel='noopener noreferrer';}actions.append(cta);slide.append(actions);
+  }else{
+    const a=make('a','sh-strip-artlink');a.href=destination;a.setAttribute('aria-label',title);if(destination.startsWith('https://')){a.target='_blank';a.rel='noopener noreferrer';}
+    const picture=make('picture');if(validImage(b.mobile_url)){const src=make('source');src.media='(max-width:700px)';src.srcset=b.mobile_url;picture.append(src);}const img=make('img');img.src=b.desktop_url||b.mobile_url;img.alt=title;img.loading=i===0?'eager':'lazy';picture.append(img);a.append(picture);slide.append(a);
   }
   view.append(slide);
  });
  shell.append(view);
- if(slides.length>1){const controls=make('div','sh-campaign-controls'),prev=make('button',null,'‹'),count=make('span','sh-campaign-count'),next=make('button',null,'›'),dots=make('div','sh-campaign-dots');
+ if(slides.length>1){const controls=make('div','sh-strip-controls'),prev=make('button',null,'‹'),count=make('span','sh-strip-count'),next=make('button',null,'›'),dots=make('div','sh-strip-dots');
   prev.type=next.type='button';prev.setAttribute('aria-label','Previous campaign');next.setAttribute('aria-label','Next campaign');
   prev.onclick=()=>{advance(index-1);play()};next.onclick=()=>{advance(index+1);play()};
   slides.forEach((_,i)=>{const dot=make('button');dot.type='button';dot.dataset.campaignDot=String(i);dot.setAttribute('aria-label','Campaign '+(i+1));dot.onclick=()=>{advance(i);play()};dots.append(dot);});
@@ -47,10 +59,10 @@ function render(){
 }
 async function load(){
  try{
-  const [s,b]=await Promise.all([fetch(API+'sh_campaign_settings?select=enabled,autoplay,interval_ms&id=eq.1',{headers,cache:'no-store'}),fetch(API+'sh_campaign_banners?select=id,title,title_bn,subtitle,subtitle_bn,desktop_url,mobile_url,target_url,cta_text,cta_bn,presentation,promo_code,status,sort_order,starts_at,expires_at&status=eq.published&order=sort_order.asc&limit=30',{headers,cache:'no-store'})]);
+  const [s,b]=await Promise.all([fetch(API+'sh_campaign_settings?select=enabled,autoplay,interval_ms&id=eq.1',{headers,cache:'no-store'}),fetch(API+'sh_campaign_banners?select=id,title,title_bn,subtitle,subtitle_bn,desktop_url,mobile_url,target_url,cta_text,cta_bn,presentation,promo_code,product_rule,discount_headline,discount_headline_bn,show_title,status,sort_order,starts_at,expires_at&status=eq.published&order=sort_order.asc&limit=30',{headers,cache:'no-store'})]);
   if(!s.ok||!b.ok)throw Error('Campaign service unavailable');
   const config=(await s.json())[0]||{};if(!config.enabled){root.hidden=true;return;}
-  const now=Date.now();slides=(await b.json()).filter(x=>(validImage(x.desktop_url)||validImage(x.mobile_url))&&(!x.starts_at||new Date(x.starts_at).getTime()<=now)&&(!x.expires_at||new Date(x.expires_at).getTime()>now));
+  const now=Date.now();slides=(await b.json()).filter(x=>(x.presentation==='split'||validImage(x.desktop_url)||validImage(x.mobile_url))&&(!x.starts_at||new Date(x.starts_at).getTime()<=now)&&(!x.expires_at||new Date(x.expires_at).getTime()>now));
   if(!slides.length){root.hidden=true;return;}interval=Math.max(3000,Math.min(30000,Number(config.interval_ms)||6000));autoplay=config.autoplay!==false;render();
  }catch(e){console.warn('Optional campaign content unavailable:',e.message);}
 }
