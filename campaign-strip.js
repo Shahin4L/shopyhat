@@ -10,7 +10,12 @@ const safeURL=s=>{try{const u=new URL(s,location.href);return u.protocol==='http
 function ensure(){
  if(el)return el;el=document.createElement('aside');el.id='shCampaignStrip';el.setAttribute('aria-label','SHOPYHAT promotional campaigns');el.hidden=true;
  el.innerHTML='<div class="sh-campaign-slide"><picture><source media="(max-width:650px)" class="sh-campaign-mobile"><img class="sh-campaign-image" alt=""></picture><div class="sh-campaign-copy"><strong class="sh-campaign-title"></strong><span class="sh-campaign-subtitle"></span><a class="sh-campaign-link" href="#shop">Shop now</a></div></div><div class="sh-campaign-controls"><button type="button" data-action="prev" aria-label="Previous promotion">‹</button><span class="sh-campaign-count" aria-live="off"></span><button type="button" data-action="next" aria-label="Next promotion">›</button><button type="button" data-action="pause" aria-label="Pause automatic promotions">Ⅱ</button></div>';
- (document.querySelector('.ann')||document.querySelector('header'))?.after(el);
+ // Place the campaign inside the home page, after the three trust/delivery promises.
+ // Never push banners into the global header, login page, or other routes.
+ const trust=document.querySelector('#p-home .facts');
+ const hero=document.querySelector('#p-home .hero');
+ if(trust)trust.after(el);else if(hero)hero.after(el);
+ else {el.remove();el=null;return null}
  el.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;if(a==='pause'){settings.autoplay=!settings.autoplay;restart();render()}else{index=(index+(a==='next'?1:-1)+items.length)%items.length;restart();render()}});
  el.addEventListener('mouseenter',stop);el.addEventListener('mouseleave',restart);el.addEventListener('focusin',stop);el.addEventListener('focusout',()=>setTimeout(()=>{if(!el.contains(document.activeElement))restart()},0));
  let x=0;el.addEventListener('touchstart',e=>{x=e.touches[0]?.clientX||0},{passive:true});el.addEventListener('touchend',e=>{const d=(e.changedTouches[0]?.clientX||0)-x;if(Math.abs(d)>55&&items.length>1){index=(index+(d<0?1:-1)+items.length)%items.length;restart();render()}},{passive:true});
@@ -19,7 +24,7 @@ function ensure(){
 function stop(){clearInterval(timer);timer=null}
 function restart(){stop();if(settings.enabled&&settings.autoplay&&items.length>1&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)timer=setInterval(()=>{index=(index+1)%items.length;render()},settings.interval_ms)}
 function render(){
- ensure();if(!settings.enabled||!items.length){el.hidden=true;stop();return}el.hidden=false;
+ if(!ensure())return;if(!settings.enabled||!items.length){el.hidden=true;stop();return}el.hidden=false;
  index=Math.min(index,items.length-1);const item=items[index],bn=preferredBN(),img=el.querySelector('img'),source=el.querySelector('source');
  const desktop=safeURL(item.desktop_url),mobile=safeURL(item.mobile_url)||desktop;
  if(!desktop){el.hidden=true;return}
@@ -34,7 +39,7 @@ function render(){
 }
 async function load(){
  try{
- const result=await Promise.all(['sh_campaign_settings?select=*&id=eq.1','sh_campaign_banners?select=*&status=eq.published&order=sort_order.asc'].map(async p=>{const r=await fetch(url+p,{headers,cache:'no-store'});if(!r.ok)throw Error('campaign unavailable');return r.json()}));
+ const result=await Promise.all(['sh_campaign_settings?select=*&id=eq.1','sh_campaign_banners?select=*&status=eq.published&order=sort_order.asc'].map(async p=>{const r=await fetch(url+p,{headers,cache:'no-store',signal:AbortSignal.timeout(9000)});if(!r.ok)throw Error('campaign unavailable');return r.json()}));
  settings={...settings,...(result[0][0]||{})};const now=Date.now();
  items=(result[1]||[]).filter(x=>(!x.starts_at||new Date(x.starts_at).getTime()<=now)&&(!x.expires_at||new Date(x.expires_at).getTime()>now)&&x.desktop_url);
  if(index>=items.length)index=0;render();restart();
