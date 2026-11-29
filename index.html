@@ -1848,6 +1848,7 @@ function shOfferBn(){return document.documentElement.lang.toLowerCase().startsWi
 function shOfferPanel(location,sub=0){return '<div data-sh-offers="'+location+'" data-sh-sub="'+Number(sub||0)+'"></div>'}
 let shOfferRequest=null;
 function shRefreshOffers(){
+ if(!document.querySelector('[data-sh-offers]'))return;
  if(!shOfferRequest)shOfferRequest=fetch(SH_DB_URL+'/rest/v1/rpc/sh_public_offers',{method:'POST',headers:{'Content-Type':'application/json',apikey:SH_DB_KEY},body:'{}',cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Offers unavailable');return r.json()}).catch(()=>[]).finally(()=>{shOfferRequest=null});
  shOfferRequest.then(rows=>{if(!Array.isArray(rows))return;document.querySelectorAll('[data-sh-offers]').forEach(host=>{
  const location=host.dataset.shOffers,sub=Number(host.dataset.shSub),bn=shOfferBn(),offers=rows.filter(o=>o['show_'+location]&&(!o.expires_at||Date.parse(o.expires_at)>Date.now()));
@@ -1862,7 +1863,8 @@ function shRefreshOffers(){
 }
 document.addEventListener('click',e=>{const use=e.target.closest('[data-sh-use-offer]'),copy=e.target.closest('[data-sh-copy-offer]');if(use&&!use.disabled){const input=document.querySelector('#kPromo');if(input){input.value=use.dataset.shUseOffer;applyCheckoutPromo()}}if(copy){if(navigator.clipboard?.writeText)navigator.clipboard.writeText(copy.dataset.shCopyOffer).then(()=>toast(shOfferBn()?'কোড কপি হয়েছে':'Code copied')).catch(()=>toast(copy.dataset.shCopyOffer));else toast(copy.dataset.shCopyOffer)}});
 new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('[data-sh-offers]')||n.querySelector?.('[data-sh-offers]')))))shRefreshOffers()}).observe(document.body,{childList:true,subtree:true});
-new MutationObserver(()=>shRefreshOffers()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+let shOfferLanguage=shOfferBn();
+window.addEventListener('shopyhat:languagechange',()=>{const next=shOfferBn();if(next===shOfferLanguage)return;shOfferLanguage=next;shRefreshOffers()});
 function subtotal(){return cartLines().reduce((s,i)=>s+i.unitPrice*i.qty,0)}
 let promoQuote=null,promoQuoteBusy=false;
 function couponInfo(sub){
@@ -2480,8 +2482,8 @@ if(/^\/account\/?$/.test(location.pathname)||location.hash.startsWith("#account"
 boot();
 </script>
 <link rel="stylesheet" href="./campaign-studio.css?v=20261129-overlay-v4">
-<script defer src="./campaign-slider.js?v=20261129-overlay-v4"></script>
-<script src="./i18n.js?v=20261127-bilingual-3" defer></script>
+<script defer src="./campaign-slider.js?v=20261129-render-fix"></script>
+<script src="./i18n.js?v=20261129-render-fix" defer></script>
 <script src="./policy-live.js?v=20261127-legal-v2" defer></script>
 <script src="./customer-care.js?v=20261126-order-report" defer></script>
 <link rel="stylesheet" href="./cookie-privacy.css?v=20261129-cookie-only1">
