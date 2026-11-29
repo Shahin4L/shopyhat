@@ -10,8 +10,9 @@ export function setupCookieStudio({db,roleCan,notify}){
  $('cookieStudioForm').onsubmit=async e=>{
  e.preventDefault();const f=e.target.elements;
  const policy_link=f.policy_link.value.trim();
- if(!(/^[#\/][a-zA-Z0-9_/?=&%.-]*$/.test(policy_link)||/^https:\/\/[^\s]+$/.test(policy_link)))return notify('cookieStudioMsg','Policy link must be internal or HTTPS.',true);
+ if(!(/^#[a-zA-Z0-9_/?=&%.-]*$|^\/(?!\/)[a-zA-Z0-9_/?=&%.-]*$|^https:\/\/[^\s]+$/.test(policy_link)))return notify('cookieStudioMsg','Policy link must be internal or HTTPS.',true);
  const value={enabled:f.enabled.checked,retention_days:Number(f.retention_days.value),notice_en:f.notice_en.value.trim(),notice_bn:f.notice_bn.value.trim(),policy_link,updated_at:new Date().toISOString()};
+ if(value.notice_en.length<20||value.notice_bn.length<20)return notify('cookieStudioMsg','Both notices must contain at least 20 characters.',true);
  const button=e.target.querySelector('[type=submit]');if(button.disabled)return;button.disabled=true;button.textContent='Publishing…';
  try{const {error}=await db.from('sh_cookie_preferences_settings').update(value).eq('id',1);if(error)return notify('cookieStudioMsg',error.message,true);notify('cookieStudioMsg','Cookie preferences published successfully.')}catch{notify('cookieStudioMsg','Unable to publish. Please try again.',true)}finally{button.disabled=false;button.textContent='Save & publish'}
  };
