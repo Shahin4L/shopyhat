@@ -5,7 +5,7 @@ const url='https://xwfqgmgiunlxzvzoermn.supabase.co/rest/v1/';
 const apiKey='sb_publishable_Tk-PzYsM3YxnDsjicnMdzQ_mQsREdkP';
 let items=[],settings={enabled:false,autoplay:true,interval_ms:6000},index=0,timer=null,el=null;
 const headers={apikey:apiKey};
-const preferredBN=()=>document.documentElement.lang?.toLowerCase().startsWith('bn')||localStorage.getItem('sh_lang')==='bn';
+const preferredBN=()=>document.documentElement.lang?.toLowerCase().startsWith('bn')||localStorage.getItem('sh_language')==='bn';
 const safeURL=s=>{try{const u=new URL(s,location.href);return u.protocol==='https:'||u.origin===location.origin?u.href:''}catch{return ''}};
 function ensure(){
  if(el)return el;el=document.createElement('aside');el.id='shCampaignStrip';el.setAttribute('aria-label','SHOPYHAT promotional campaigns');el.hidden=true;
