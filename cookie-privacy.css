@@ -1,0 +1,17 @@
+/* SHOPYHAT Cookie & Privacy Studio: isolated from storefront layout. */
+#shCookieBanner{position:fixed;bottom:16px;left:16px;z-index:10010;width:min(550px,calc(100vw - 32px));border:1px solid #e9dfd4;border-radius:16px;box-shadow:0 14px 45px #0004;background:#fff;color:#29221d;font:14px/1.55 system-ui,sans-serif}
+#shCookieBanner .sh-cookie-body{padding:20px}
+#shCookieBanner strong{font-size:19px}
+#shCookieBanner p{margin:8px 0 5px}
+#shCookieBanner a{font-size:12px;color:#8b451c;text-decoration:underline}
+#shCookieBanner .sh-cookie-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#shCookieBanner button{border:1px solid #dad5cf;border-radius:8px;background:#f9f7f4;color:#27211b;padding:9px 12px;min-height:42px;cursor:pointer;font-weight:700}
+#shCookieBanner button:first-child{background:#1d1b1a;color:#fff}
+#shCookieBanner .sh-cookie-preferences{margin-top:12px;border-top:1px solid #eee;padding-top:10px}
+#shCookieBanner .sh-cookie-preferences[hidden]{display:none}
+#shCookieBanner label{display:block;margin:6px 0}
+#shCookieBanner input{width:auto}
+#shCookieBanner :is(button,a,input):focus-visible{outline:3px solid #ed9e5a;outline-offset:2px}
+.sh-cookie-footer-btn{display:inline-flex;margin:10px;border:1px solid currentColor;background:transparent;border-radius:8px;padding:8px 12px;color:inherit;cursor:pointer;font:inherit}
+@media(max-width:650px){#shCookieBanner{left:8px;bottom:8px;width:calc(100vw - 16px)}#shCookieBanner .sh-cookie-body{padding:14px}}
+@media(prefers-reduced-motion:reduce){#shCookieBanner *{animation:none!important;transition:none!important}}
