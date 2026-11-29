@@ -40,3 +40,19 @@
 .collection-section .mosaic .mt:focus-visible{outline:3px solid #c16b35;outline-offset:3px}
 @media(max-width:1000px){.collection-section .mosaic{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.collection-section .mosaic{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.collection-section .mosaic .mt .ml{padding:12px}.collection-section .mosaic .mt .ml b,.collection-section .mosaic .mt.big .ml b{font-size:clamp(17px,4.5vw,23px)}.collection-section .mosaic .mt .ml small{font-size:11px}.collection-section .mosaic .mt .category-cta{font-size:11px}}
+
+/* First-view promotional artwork: preserve the entire designed banner. */
+#shCampaignSection{padding:12px 0 16px;background:transparent}
+#shCampaignSection .sh-campaign-shell{border-radius:12px;box-shadow:none;background:#f4eee7}
+#shCampaignSection .sh-campaign-viewport{aspect-ratio:3.5/1}
+#shCampaignSection .sh-campaign-image img{object-fit:contain}
+#shCampaignSection .sh-campaign-slide:after{display:none}
+#shCampaignSection .sh-campaign-copy{display:none}
+#shCampaignSection .sh-campaign-image{position:absolute;inset:0}
+#shCampaignSection .sh-campaign-controls{position:relative;right:auto;bottom:auto;justify-content:center;padding:6px;background:#fff}
+#shCampaignSection .sh-campaign-controls button{background:#fff;color:#34251c;border-color:#ded4ca;width:32px;height:32px}
+#shCampaignSection .sh-campaign-count{color:#55463b;text-shadow:none}
+#shCampaignSection .sh-campaign-dots{display:flex;gap:7px;align-items:center}
+#shCampaignSection .sh-campaign-dots button{width:10px;height:10px;padding:0;background:#d5c9bd;border:0}
+#shCampaignSection .sh-campaign-dots button[aria-current=true]{width:24px;border-radius:10px;background:#e87932}
+@media(max-width:700px){#shCampaignSection{padding:8px 0 10px}#shCampaignSection .sh-campaign-viewport{aspect-ratio:3.5/1}#shCampaignSection .sh-campaign-viewport.has-mobile{aspect-ratio:4/5;max-height:48svh}#shCampaignSection .sh-campaign-shell{border-radius:10px}}
