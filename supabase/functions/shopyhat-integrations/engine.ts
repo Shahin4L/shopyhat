@@ -161,13 +161,19 @@ export type BookArgs = { orderId: string; integrationId?: string | null; locatio
 export async function bookShipment(a: BookArgs): Promise<any> {
   const { data: order } = await db.from('sh_orders').select('*').eq('id', a.orderId).maybeSingle(); if (!order) return { ok: false, error: 'Order not found' };
   if (!['Pending', 'Confirmed', 'Processing', 'Ready to Ship'].includes(order.status)) return { ok: false, error: `Orders in "${order.status}" status cannot be booked with a courier` };
-  const { data: items } = await db.from('sh_order_items').select('product_name,qty,sku,unit_price').eq('order_id', order.id);
+  const { data: items,error: itemError } = await db.from('sh_order_items').select('product_name,qty,sku,unit_price').eq('order_id', order.id); if(itemError || !items?.length) return {ok:false,error:'Order items could not be loaded; nothing was sent'};
   let integ: any, reason = 'selected manually';
   if (a.integrationId) integ = await loadIntegration(a.integrationId); else { const s = await selectCourier(order); if (!s) return { ok: false, error: 'No active courier integration. Connect and activate a courier first.' }; integ = s.integration; reason = s.reason; }
   if (!integ || integ.kind !== 'courier') return { ok: false, error: 'Courier integration not found' }; if (integ.status !== 'active') return { ok: false, error: `${integ.display_name} is not active` };
   const prov = PROVIDERS[integ.provider]; const isBd = prov.country === 'BD';
   const phone = normPhone(order.customer_phone); if (!phone) return { ok: false, error: 'Order has no valid customer phone number' }; if (isBd && !isBdMobile(phone)) return { ok: false, error: `${prov.label} requires a Bangladesh mobile number (01XXXXXXXXX or +8801XXXXXXXXX)` };
-  const cod = a.codAmount != null ? Math.max(0, Math.round(num(a.codAmount))) : String(order.payment_method).toUpperCase() === 'COD' ? Math.round(num(order.total)) : 0; if (cod > Math.ceil(num(order.total))) return { ok: false, error: 'COD amount cannot exceed the order total' };
+  const paid = /^(paid|verified|collected - cod)$/i.test(String(order.payment_status||'').trim());
+  const isCod = String(order.payment_method).toUpperCase() === 'COD';
+  const total = Number(order.total);
+  const cod = a.codAmount != null ? Number(a.codAmount) : isCod && !paid ? Math.round(total) : 0;
+  if (!Number.isFinite(total) || total < 0 || !Number.isSafeInteger(cod) || cod < 0 || cod > Math.round(total) || ((!isCod || paid) && cod !== 0)) return { ok: false, error: 'Invalid COD amount: use whole taka within the unpaid COD order total; prepaid/paid orders require zero COD' };
+  if (a.weightG != null && (!Number.isSafeInteger(Number(a.weightG)) || Number(a.weightG)<50 || Number(a.weightG)>30000)) return {ok:false,error:'Parcel weight must be between 50 and 30000 grams'};
+  if (order.tracking_id) return {ok:false,error:'This order already has tracking assigned. Review the existing courier shipment before booking again'};
   const { count: prev } = await db.from('sh_courier_shipments').select('id', { count: 'exact', head: true }).eq('order_id', order.id);
   const ref = order.order_number + (prev ? `-R${prev}` : '');
   const ins = await db.from('sh_courier_shipments').insert({ order_id: order.id, integration_id: integ.id, provider: integ.provider, booking_state: 'submitting', merchant_ref: ref, cod_amount: cod, internal_status: 'unknown', created_by: a.actor.slice(0, 120) }).select('id').single();
@@ -483,7 +489,7 @@ async function runJob(job: any) {
 async function schedulePolling() {
   const bucket = (ms: number) => Math.floor(Date.now() / ms);
   const { data: ships } = await db.from('sh_courier_shipments').select('id,provider,last_synced_at,last_event_at').eq('booking_state', 'booked').not('internal_status', 'in', '(delivered,returned,cancelled,partial_delivered)').or(`last_synced_at.is.null,last_synced_at.lt.${new Date(Date.now() - 600_000).toISOString()}`).limit(60);
-  for (const s of ships || []) { const hook = PROVIDERS[s.provider]?.supports.webhook; if (hook && s.last_synced_at && Date.now() - new Date(s.last_synced_at).getTime() < 3_600_000) continue; await enqueue('sync_shipment', null, { shipment_id: s.id }, `sync:${s.id}:${bucket(600_000)}`); }
+  for (const s of ships || []) { const hook = PROVIDERS[s.provider]?.supports.webhook; if (hook && s.provider !== 'carrybee' && s.last_synced_at && Date.now() - new Date(s.last_synced_at).getTime() < 3_600_000) continue; await enqueue('sync_shipment', null, { shipment_id: s.id }, `sync:${s.id}:${bucket(600_000)}`); }
   const { data: ints } = await db.from('sh_integrations').select('id,provider,config,direction,kind').eq('status', 'active').in('kind', ['ecommerce', 'custom']);
   for (const i of ints || []) { const p = PROVIDERS[i.provider]; if (!p?.supports.pull || i.direction === 'outbound') continue; const mins = clampInt(i.config?.poll_minutes ?? (i.provider === 'magento' ? 15 : 0), 0, 1440, 0); if (mins > 0) await enqueue('pull_orders', i.id, {}, `pull:${i.id}:${bucket(mins * 60_000)}`); }
   const ab = await setting<any>('auto_book', null, null);

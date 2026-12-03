@@ -6,6 +6,7 @@ const FN=SUPABASE_URL+'/functions/v1/shopyhat-integrations';
 const SECTIONS=[['dashboard','API Dashboard'],['apps','Connected Applications'],['couriers','Courier Integrations'],['ecommerce','E-commerce Integrations'],['credentials','API Credentials'],['webhooks','Webhooks'],['docs','API Documentation'],['logs','API Logs & Activity'],['settings','Connection Settings']];
 const LOGO={steadfast:'#1a73e8',pathao:'#e5322d',redx:'#d32f2f',paperfly:'#0b6e4f',ecourier:'#f57c00',carrybee:'#f4b400',woocommerce:'#7f54b3',shopify:'#5e8e3e',magento:'#ee672f',opencart:'#23a1d1',sundarban:'#6d4c41',dhl:'#d40511',fedex:'#4d148c'};
 function parcelWeightGrams(raw){const s=String(raw??'').trim();if(!s)return undefined;const kg=Number(s);if(!/^\d+(?:\.\d{1,2})?$/.test(s)||!Number.isFinite(kg)||kg<0.05||kg>30)throw Error('Enter a parcel weight between 0.05 and 30 kg (up to 2 decimal places).');return Math.round(kg*1000)}
+function transferInput(order,weight,cod){const grams=parcelWeightGrams(weight);if(grams===undefined)throw Error('Enter actual parcel weight in kg.');const s=String(cod??'').trim();if(!/^\d+$/.test(s))throw Error('COD must be a non-negative whole taka amount.');const amount=Number(s),total=Number(order.total);if(!Number.isSafeInteger(amount)||!Number.isFinite(total)||total<0||amount>Math.round(total))throw Error('COD cannot exceed order total.');if((String(order.payment_method).toUpperCase()!=='COD'||/^(paid|verified|collected - cod)$/i.test(String(order.payment_status||'').trim()))&&amount!==0)throw Error('Prepaid or paid orders must have zero COD.');return {weight_g:grams,cod_amount:amount}}
 const MATURITY={implemented:['Ready','ok'],implemented_unverified:['Needs your credentials to verify','warn'],template:['Configure via universal connector','info']};
 const STATUS_LABEL={active:'Connected',inactive:'Not connected',error:'Error',revoked:'Revoked'};
 
@@ -83,7 +84,7 @@ export function setupIntegrations({db,roleCan,notify}){
 
  /* ---------------- integration cards ---------------- */
  function card(i){
-  const p=prov(i.provider);const m=MATURITY[i.maturity]||['',''];
+  const p=prov(i.provider);const m=i.last_test_ok?['Credentials verified','ok']:(MATURITY[i.maturity]||['','']);
   const actions=h('div',{class:'tools'},btn('Configure',()=>openEditor(i.id)),btn('Test',()=>run('Testing '+i.display_name,async()=>{const r=await api('test_connection',{id:i.id});note((r.test.ok?'✔ ':'✘ ')+r.test.detail,!r.test.ok);await go(section)})),
    i.status==='active'?btn('Disconnect',()=>{if(confirm('Disconnect '+i.display_name+'? Automatic syncing for it will stop.'))run('Disconnecting',async()=>{await api('set_status',{id:i.id,status:'inactive'});note('Disconnected.');await go(section)})}):btn('Connect',()=>run('Connecting '+i.display_name,async()=>{const r=await api('connect_integration',{id:i.id});if(!r.ok)throw Error(r.error);note('✔ Connected. '+(r.detail||''));await go(section)}),'btn small primary'));
   return h('div',{class:'ai-card ai-int'},h('div',{class:'ai-head'},logo(i.provider,i.provider_label),h('div',{},h('h4',{text:i.display_name}),h('small',{class:'muted',text:(p?.label||i.provider)+' · '+i.environment}))),
@@ -299,5 +300,56 @@ export function setupIntegrations({db,roleCan,notify}){
    h('div',{class:'ai-card ai-form'},h('h3',{text:'Automatic booking'}),h('label',{style:'display:flex;gap:8px;align-items:center'},abOn,'Automatically book a courier for orders that reach'),abSt,h('small',{class:'muted',text:'Uses your courier selection mode. Orders with an unclear outcome are held for review, never re-booked blindly.'}),btn('Save automatic booking',()=>save('auto_book',{enabled:abOn.checked,status:abSt.value},'Automatic booking'),'btn primary')),
    h('div',{class:'ai-card ai-form'},h('h3',{text:'Security & limits'}),field('Allowed hosts for custom integrations',hosts),btn('Save allowed hosts',()=>save('allowed_hosts',hosts.value.split('\n').map(s=>s.trim()).filter(Boolean),'Allowed hosts'),'btn primary'),h('div',{class:'ai-row'},field('Keep logs (days)',rl),field('Keep raw webhook payloads (days)',rr),field('Default parcel weight (g)',dw)),btn('Save retention & defaults',()=>run('Saving',async()=>{await api('save_settings',{key:'retention_days',value:{logs:Number(rl.value),raw_payload:Number(rr.value)}});await api('save_settings',{key:'default_weight_g',value:Number(dw.value)});note('✔ Saved.')}),'btn primary'),h('small',{class:'muted',text:'Timezone: Asia/Dhaka (display). Currency: BDT. Stored timestamps are UTC ISO-8601.'})));
  }
- return {mount,reload};
+
+ async function shipmentSummaries(ids){const unique=[...new Set(ids)].filter(Boolean),out=[];for(let i=0;i<unique.length;i+=50){const r=await api('order_shipments',{order_ids:unique.slice(i,i+50)});out.push(...r.shipments)}return out}
+ let transferOpen=false,orderItemsForTransfer=new Map();
+ function setTransferItems(items){orderItemsForTransfer=new Map();for(const item of items||[]){const rows=orderItemsForTransfer.get(item.order_id)||[];rows.push(item);orderItemsForTransfer.set(item.order_id,rows)}}
+ function makeTransferDialog(title){const dialog=h('dialog',{'aria-label':title,style:'width:min(760px,94vw);max-height:90vh;overflow:auto;border:1px solid #e3ddd5;border-radius:16px;padding:18px;color:inherit;background:#fff;box-sizing:border-box;z-index:99999'}),body=h('div',{class:'ai-wrap'}),close=btn('Close',()=>dialog.close(),'btn');dialog.append(h('div',{class:'topline'},h('h2',{text:title}),close),body);document.body.append(dialog);transferOpen=true;dialog.addEventListener('close',()=>{transferOpen=false;dialog.remove()},{once:true});dialog.showModal();return {dialog,body,close}}
+ async function openOrderTransfer(orders,onChanged){
+  if(transferOpen||!roleCan('owner','manager','operator'))return;
+  const unique=[...new Map(orders.map(o=>[o.id,o])).values()];if(!unique.length||unique.length>20){notify('appMsg','Select 1–20 orders per transfer.',true);return}
+  const {dialog,body,close}=makeTransferDialog('Transfer to courier');body.append(h('p',{text:'Loading current order and courier information…'}));
+  try{
+   const [list,latest,ships]=await Promise.all([api('list_integrations',{kind:'courier',status:'active'}),db.from('sh_orders').select('id,order_number,customer_name,customer_phone,address,zone,total,payment_method,payment_status,status,tracking_id,customer_note').in('id',unique.map(o=>o.id)),shipmentSummaries(unique.map(o=>o.id))]);
+   if(!dialog.open)return;if(latest.error)throw latest.error;const couriers=list.integrations.filter(i=>i.status==='active'&&i.last_test_ok===true);if(!couriers.length)throw Error('No tested, connected courier.');
+   const latestBy=new Map(latest.data.map(o=>[o.id,o])),shipBy=new Map(ships.map(s=>[s.order_id,s])),courier=sel('courier',couriers.map(i=>[i.id,i.display_name+' · '+i.environment]),(couriers.find(i=>i.is_default)||couriers[0]).id);
+   const rows=[],listNode=h('div',{class:'ai-wrap'}),summary=h('p',{role:'status','aria-live':'polite'}),confirmBox=h('input',{type:'checkbox'}),message=h('p',{role:'status','aria-live':'polite'});let working=false;
+   const review=()=>{const pending=rows.filter(r=>r.pick.checked&&r.state==='ready');let total=0,weight=0,valid=pending.length>0;for(const r of pending){try{const v=transferInput(r.order,r.weight.value,r.cod.value);total+=v.cod_amount;weight+=v.weight_g}catch{valid=false}}summary.textContent=pending.length+' selected · '+(weight/1000).toFixed(2)+' kg · '+money(total)+' COD';submit.disabled=working||!confirmBox.checked||!valid};
+   const invalidate=()=>{confirmBox.checked=false;review()};
+   for(const original of unique){
+    const o=latestBy.get(original.id),s=shipBy.get(original.id);if(!o){listNode.append(h('div',{class:'ai-card',text:original.order_number+' — Order unavailable; not sent.'}));continue}
+    const blocked=!!o.tracking_id||!['Pending','Confirmed','Processing','Ready to Ship'].includes(o.status)||!!s&&['booked','submitting','needs_review'].includes(s.booking_state);
+    const pick=h('input',{type:'checkbox',checked:!blocked,disabled:blocked,'aria-label':'Select '+o.order_number}),weight=h('input',{type:'number',min:0.05,max:30,step:0.01,inputmode:'decimal',required:true,placeholder:'e.g. 0.2',disabled:blocked});
+    const paid=/^(paid|verified|collected - cod)$/i.test(String(o.payment_status||'').trim()),noCOD=paid||String(o.payment_method).toUpperCase()!=='COD';
+    const cod=h('input',{type:'number',min:0,max:Math.round(Number(o.total)),step:1,value:noCOD?0:Math.round(Number(o.total)),required:true,disabled:blocked||noCOD}),instruction=h('input',{maxlength:250,value:o.customer_note||'',disabled:blocked}),output=h('div',{role:'status','aria-live':'polite'}),loc=h('div');
+    const row={order:o,pick,weight,cod,instruction,output,loc,state:blocked?'blocked':'ready',picker:null,noCOD};rows.push(row);
+    if(blocked)output.append(pill('Not eligible / already transferred','warn'),h('small',{text:' '+(s?.booking_state||o.status)+(o.tracking_id?' · '+o.tracking_id:'')}));
+    const productText=(orderItemsForTransfer.get(o.id)||[]).map(i=>String(i.product_name||'Item')+' × '+String(i.qty||1)).join(', ');
+    listNode.append(h('div',{class:'ai-card ai-form',style:'max-width:none'},h('label',{style:'display:flex;align-items:center;gap:8px'},pick,o.order_number+' · '+o.status),h('div',{text:o.customer_name+' · '+o.customer_phone}),h('div',{class:'muted',text:o.address}),productText?h('div',{text:productText}):null,h('div',{class:'ai-row'},field('Weight (kg)',weight),field('COD (৳)',cod)),field('Delivery instruction',instruction),loc,output));for(const input of [pick,weight,cod,instruction])input.addEventListener('input',invalidate);
+   }
+   const submit=btn('Confirm & transfer selected orders',async()=>{
+    if(working||!confirmBox.checked)return;const selected=rows.filter(r=>r.pick.checked&&r.state==='ready');if(!selected.length)return;
+    let payloads;try{payloads=selected.map(r=>({r,values:transferInput(r.order,r.weight.value,r.cod.value)}))}catch(e){message.textContent=e.message;return}
+    const selectedCourier=couriers.find(i=>i.id===courier.value);if(!selectedCourier)return;
+    working=true;close.disabled=true;courier.disabled=true;confirmBox.disabled=true;submit.disabled=true;for(const r of rows){r.pick.disabled=true;r.weight.disabled=true;r.cod.disabled=true;r.instruction.disabled=true}
+    let booked=0,failed=0,reviewCount=0,locationCount=0;
+    try{for(const {r,values} of payloads){
+     r.state='sending';r.output.replaceChildren(pill('Sending…','info'));
+     try{const result=await api('book_shipment',{order_id:r.order.id,integration_id:selectedCourier.id,...values,note:r.instruction.value||undefined,location:r.picker?.get()});
+      if(result.needs_location){r.state='ready';locationCount++;r.picker=locationPicker(selectedCourier);r.loc.replaceChildren(h('p',{class:'muted',text:'Select the required delivery location, then confirm again.'}),r.picker.node);r.output.replaceChildren(pill('Location required','warn'),h('div',{text:result.error||''}));continue}
+      if(result.ok){booked++;r.state='booked';r.pick.checked=false;r.loc.replaceChildren();r.output.replaceChildren(pill('Booked','ok'),h('div',{text:'Consignment: '+result.consignment_id}),h('div',{text:'Tracking: '+(result.tracking_code||result.consignment_id)}));continue}
+      r.state='review';reviewCount++;r.pick.checked=false;r.output.replaceChildren(pill('Needs review','warn'),h('div',{text:result.error||'Check courier portal before retrying.'}));
+     }catch(e){const explicit=e.payload&&typeof e.payload.ok==='boolean'&&!e.payload.needs_review;r.state=explicit?'failed':'review';r.pick.checked=false;if(explicit)failed++;else reviewCount++;r.output.replaceChildren(pill(explicit?'Failed':'Needs review','warn'),h('div',{text:e.message||'Unknown outcome'}),h('small',{text:'Check shipment history and courier portal before retrying.'}))}
+    }}finally{working=false;close.disabled=false;confirmBox.disabled=false;confirmBox.checked=false;for(const r of rows)if(r.state==='ready'){r.pick.disabled=false;r.weight.disabled=false;r.instruction.disabled=false;r.cod.disabled=r.noCOD}message.textContent=booked+' booked · '+failed+' failed · '+reviewCount+' need review · '+locationCount+' need location. Successful orders will not be resent.';await Promise.resolve(onChanged?.()).catch(()=>{});review()}
+   },'btn primary');
+   dialog.addEventListener('cancel',e=>{if(working)e.preventDefault()});courier.onchange=()=>{for(const r of rows){r.picker=null;r.loc.replaceChildren()}invalidate()};confirmBox.onchange=review;
+   body.replaceChildren(h('p',{class:'muted',text:'Live transfer: selected courier receives order information and may charge for shipment. Confirm actual packed weight and COD.'}),field('Connected courier',courier),listNode,summary,h('label',{style:'display:flex;gap:8px;align-items:center'},confirmBox,'I have reviewed the selected orders, weights and COD amounts.'),submit,message);review();
+  }catch(e){if(dialog.open)body.replaceChildren(h('p',{role:'alert',text:e.message}))}
+ }
+ async function openShipmentDetails(order,onChanged){
+  if(transferOpen||!roleCan('owner','manager','operator'))return;const {dialog,body}=makeTransferDialog('Courier tracking · '+order.order_number);
+  const draw=async()=>{body.replaceChildren(h('p',{text:'Loading shipment information…'}));try{const r=await api('list_shipments',{order_id:order.id,limit:50});if(!dialog.open)return;body.replaceChildren(...(r.shipments.length?r.shipments.map(s=>h('div',{class:'ai-card'},pill(s.booking_state,s.booking_state==='booked'?'ok':'warn'),h('div',{text:'Courier: '+s.provider}),h('div',{text:'Consignment: '+(s.consignment_id||'—')}),h('div',{text:'Tracking: '+(s.tracking_code||'—')}),h('div',{text:'Status: '+s.internal_status+(s.status_raw?' · '+s.status_raw:'')}),h('small',{text:'Last synced: '+fmt(s.last_synced_at)}),s.last_error?h('p',{text:s.last_error}):null,s.booking_state==='booked'?btn('Refresh from courier',async e=>{const b=e.currentTarget;b.disabled=true;try{await api('sync_shipment',{shipment_id:s.id});await onChanged?.();await draw()}catch(err){body.append(h('p',{role:'alert',text:err.message}));b.disabled=false}},'btn'):null)):[h('p',{text:order.tracking_id?'Legacy tracking ID: '+order.tracking_id:'No shipment recorded.'})]))}catch(e){if(dialog.open)body.replaceChildren(h('p',{role:'alert',text:e.message}))}};await draw();
+ }
+
+ return {mount,reload,shipmentSummaries,openOrderTransfer,openShipmentDetails,setTransferItems,isTransferOpen:()=>transferOpen};
 }

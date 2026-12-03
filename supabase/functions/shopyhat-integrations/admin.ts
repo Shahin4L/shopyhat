@@ -13,7 +13,7 @@ const ACL: Record<string, Level> = {
   get_integration: 'admin', save_integration: 'admin', set_status: 'admin', connect_integration: 'admin', delete_integration: 'admin', test_connection: 'admin', rotate_credentials: 'admin', revoke_credentials: 'admin',
   save_endpoint: 'admin', delete_endpoint: 'admin', run_endpoint: 'admin', save_field_mapping: 'admin', delete_field_mapping: 'admin', save_status_mapping: 'admin', delete_status_mapping: 'admin', save_sku_mapping: 'admin', delete_sku_mapping: 'admin',
   list_webhooks: 'admin', save_webhook: 'admin', rotate_webhook_secret: 'admin', delete_webhook: 'admin', send_test_webhook: 'admin', preview_inbound: 'admin', get_settings: 'admin', save_settings: 'admin',
-  list_api_logs: 'ops', list_sync_logs: 'ops', list_webhook_events: 'ops', list_shipments: 'ops', list_jobs: 'ops', retry_job: 'ops', retry_webhook_event: 'ops',
+  list_api_logs: 'ops', list_sync_logs: 'ops', list_webhook_events: 'ops', list_shipments: 'ops', order_shipments: 'ops', list_jobs: 'ops', retry_job: 'ops', retry_webhook_event: 'ops',
   book_shipment: 'ops', preview_courier: 'ops', courier_lookup: 'ops', sync_shipment: 'ops', cancel_shipment: 'ops', resolve_shipment: 'ops', push_order: 'ops', pull_orders: 'ops',
 };
 const MIN: Record<Level, string> = { read: 'viewer', ops: 'operator', admin: 'manager' };
@@ -200,6 +200,15 @@ export async function handleAdmin(body: any, staff: Staff): Promise<unknown> {
       const { limit, offset } = pageArgs(body); let q = db.from('sh_webhook_events').select('id,created_at,endpoint_id,integration_id,direction,event_type,signature_valid,status,payload_redacted,attempts,next_attempt_at,http_status,response_ms,last_error,processed_at', { count: 'exact' }).order('created_at', { ascending: false });
       if (body.integration_id) q = q.eq('integration_id', need(body.integration_id)); if (body.status) q = q.eq('status', String(body.status)); if (body.direction) q = q.eq('direction', String(body.direction)); const s = safeSearch(body.search); if (s) q = q.or(`event_type.ilike.%${s}%,last_error.ilike.%${s}%`);
       const { data, count, error } = await q.range(offset, offset + limit - 1); if (error) throw error; return { ok: true, events: data, total: count };
+    }
+    case 'order_shipments': {
+      if (!Array.isArray(body.order_ids) || body.order_ids.length > 50) throw new Bad('Select up to 50 order IDs');
+      const ids = [...new Set(body.order_ids.map((id: unknown) => need(id,'order')))];
+      if (!ids.length) return {ok:true,shipments:[]};
+      const {data,error}=await db.from('sh_courier_shipments').select('id,order_id,provider,booking_state,internal_status,consignment_id,tracking_code,last_synced_at,created_at').in('order_id',ids).order('created_at',{ascending:false}).limit(1000);
+      if(error)throw error;const best=new Map();
+      for(const s of data||[]){const prev=best.get(s.order_id);if(!prev||(!['booked','submitting','needs_review'].includes(prev.booking_state)&&['booked','submitting','needs_review'].includes(s.booking_state)))best.set(s.order_id,s)}
+      return {ok:true,shipments:[...best.values()]};
     }
     case 'list_shipments': {
       const { limit, offset } = pageArgs(body); let q = db.from('sh_courier_shipments').select('*', { count: 'exact' }).order('created_at', { ascending: false }); if (body.integration_id) q = q.eq('integration_id', need(body.integration_id)); if (body.status) q = q.eq('internal_status', String(body.status)); if (body.state) q = q.eq('booking_state', String(body.state)); if (body.order_id) q = q.eq('order_id', need(body.order_id));

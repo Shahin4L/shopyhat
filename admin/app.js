@@ -8,7 +8,7 @@ import {setupPromotions} from './promotions.js?v=20261129-promo-v2';
 import {setupCampaignStudio} from './campaign-studio.js?v=20261129-adaptive-color';
 import {setupCookieStudio} from './cookie-studio.js';
 import {setupResellerOperations} from './resellers.js?v=20261125-cancel-zone';
-import {setupIntegrations} from './integrations.js?v=20261203-weight-kg';
+import {setupIntegrations} from './integrations.js?v=20261203-courier-v2';
 const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -198,9 +198,10 @@ async function refresh(){notice('appMsg','Loading live data…');
  $('kProducts').textContent=products.length;$('kActive').textContent=products.filter(x=>x.status==='active').length;
  $('kOrders').textContent=settled[3].status==='fulfilled'?orders.length:'—';
  $('kPending').textContent=settled[3].status==='fulfilled'?orders.filter(x=>x.status==='Pending').length:'—';
- try{render()}catch(e){failed.push('Dashboard display: '+e.message);console.error('Admin render failed',e)}
+ apiInt.setTransferItems(orderItems);try{render()}catch(e){failed.push('Dashboard display: '+e.message);console.error('Admin render failed',e)}
  if(failed.length){console.warn('Partial Admin data load',failed);notice('appMsg','Partial data loaded. '+failed.join(' | '),true)}
  else notice('appMsg','Last refreshed '+new Date().toLocaleTimeString('en-BD'));
+ if(canCourier())void refreshCourierOrders();
 }
 function mountAfterSales(){
 if(!roleCan('owner','manager')||document.getElementById('afterSalesTab'))return;
@@ -219,6 +220,17 @@ function showPage(page){if(['activity','insights','brand','catalog','experience'
 window.SHOPYHAT_SHOW_PAGE=showPage;
 function cover(product){const gallery=images.filter(i=>i.product_id===product.id);const hosted=url=>String(url||'').includes('/storage/v1/object/public/shopyhat-products/');
  const base=gallery.filter(i=>!i.variant_id);const preferred=base.find(i=>hosted(i.image_url))||base[0]||gallery.find(i=>hosted(i.image_url))||gallery[0];return preferred?.image_url||''}
+
+const courierSelections=new Set();let courierSummary=new Map(),courierSummaryBusy=false;
+const canCourier=()=>roleCan('owner','manager','operator');
+const courierEligible=o=>canCourier()&&['Pending','Confirmed','Processing','Ready to Ship'].includes(o.status)&&!o.tracking_id&&!['booked','submitting','needs_review'].includes(courierSummary.get(o.id)?.booking_state);
+function updateCourierToolbar(){const b=$('courierTransferSelected'),all=$('courierSelectAll');if(!b||!all)return;const inputs=[...$('orderRows').querySelectorAll('[data-courier-select]')];const visible=inputs.filter(x=>x.checked);b.disabled=!canCourier()||!visible.length;b.textContent='Transfer to Courier ('+visible.length+')';all.disabled=!inputs.length;all.checked=inputs.length>0&&visible.length===inputs.length;all.indeterminate=visible.length>0&&visible.length<inputs.length;show('courierTransferTools',canCourier())}
+function visibleCourierOrders(){return [...$('orderRows').querySelectorAll('[data-courier-select]:checked')].map(el=>orders.find(o=>o.id===el.dataset.courierSelect)).filter(Boolean)}
+async function refreshCourierOrders(){if(courierSummaryBusy||!canCourier())return;courierSummaryBusy=true;try{courierSummary=new Map((await apiInt.shipmentSummaries(orders.map(o=>o.id))).map(s=>[s.order_id,s]));apiInt.setTransferItems(orderItems);render()}catch(e){console.warn('Courier status refresh unavailable',e.message)}finally{courierSummaryBusy=false}}
+async function refreshAfterCourier(){await refresh();await refreshCourierOrders()}
+function courierRowInfo(o){const s=courierSummary.get(o.id);if(!s&&!o.tracking_id)return '';return '<div class="muted">'+esc(s?.provider||o.courier||'Courier')+' · '+esc(s?.internal_status||'Tracking assigned')+'</div><div class="muted">'+esc(s?.consignment_id||o.tracking_id||s?.booking_state||'—')+'</div>'+(s?.last_synced_at?'<div class="muted">Synced '+esc(fmtDate(s.last_synced_at))+'</div>':'')}
+function courierRowActions(o){if(!canCourier())return '';return (courierEligible(o)?'<button type="button" class="btn small" data-transfer-order="'+esc(o.id)+'">Transfer</button>':'')+((courierSummary.has(o.id)||o.tracking_id)?'<button type="button" class="btn small" data-track-order="'+esc(o.id)+'">Tracking</button>':'')}
+
 function render(){
  if(!rangeValid()){notice('appMsg','From date must be on or before To date.',true);return;}
  const search=$('productSearch').value.toLowerCase().trim(),oq=$('orderSearch').value.toLowerCase().trim(),filter=$('statusFilter').value;
@@ -233,10 +245,10 @@ function render(){
  $('productRows').innerHTML=dateFiltered(products).filter(p=>(!productCategoryFilter||p.category_id===productCategoryFilter)&&(!productSubcategoryFilter||p.subcategory_id===productSubcategoryFilter)&&(p.name+' '+p.legacy_id+' '+p.category).toLowerCase().includes(search)).map(p=>
  '<tr><td><div class="row" style="justify-content:flex-start">'+imgTag(cover(p),p.name)+'<div><b>'+esc(p.name)+'</b><div class="muted">#'+esc(p.legacy_id||p.id.slice(0,7))+' · '+esc(p.category)+(p.subcategory_id?' · '+esc(catalog.getCategories().find(c=>c.id===p.subcategory_id)?.name||'Subcategory'):'')+'</div></div></div></td><td>'+money(p.base_price)+'</td><td><span class="pill">'+esc(p.status)+'</span></td><td>'+variants.filter(v=>v.product_id===p.id).length+'</td><td>'+metaLabel('sh_products',p)+'</td><td><div class="tools"><button class="btn small" data-edit-product="'+p.id+'">Edit / Photos</button>'+(roleCan("owner","manager")?'<button type="button" class="btn small danger" data-delete-product="'+p.id+'">Delete</button>':'')+'</div></td></tr>').join('')||'<tr><td colspan="6">No products found</td></tr>';
  $('orderRows').innerHTML=dateFiltered(orders).filter(o=>(!filter||o.status===filter)&&(!paymentMethodFilter||String(o.payment_method||'').toLowerCase()===paymentMethodFilter)&&(!paymentStateFilter||String(o.payment_status||'').toLowerCase()===paymentStateFilter)&&(!oq||[o.order_number,o.customer_name,o.customer_phone].some(v=>String(v||'').toLowerCase().includes(oq)))).map(o=>
- '<tr><td>'+orderThumb(o)+'</td><td><b>'+esc(o.order_number)+'</b><div class="muted">'+fmtDate(o.created_at)+'</div></td><td>'+esc(o.customer_name)+'<div class="muted">'+esc(o.customer_phone)+'</div></td><td>'+money(o.total)+'</td><td><span class="pill">'+esc(o.status)+'</span></td><td>'+esc(o.payment_status)+'</td><td>'+metaLabel('sh_orders',o)+'</td><td><button class="btn small" data-edit-order="'+o.id+'">Process / Invoice</button></td></tr>').join('')||'<tr><td colspan="8">No matching orders</td></tr>';
+ '<tr><td>'+(courierEligible(o)?'<label style="display:block"><input type="checkbox" aria-label="Select order '+esc(o.order_number)+'" data-courier-select="'+esc(o.id)+'" '+(courierSelections.has(o.id)?'checked':'')+'></label>':'')+orderThumb(o)+'</td><td><b>'+esc(o.order_number)+'</b><div class="muted">'+fmtDate(o.created_at)+'</div></td><td>'+esc(o.customer_name)+'<div class="muted">'+esc(o.customer_phone)+'</div></td><td>'+money(o.total)+'</td><td><span class="pill">'+esc(o.status)+'</span>'+courierRowInfo(o)+'</td><td>'+esc(o.payment_status)+'</td><td>'+metaLabel('sh_orders',o)+'</td><td><button class="btn small" data-edit-order="'+o.id+'">Process / Invoice</button>'+courierRowActions(o)+'</td></tr>').join('')||'<tr><td colspan="8">No matching orders</td></tr>';
  $('paymentRows').innerHTML=dateFiltered(payments).map(p=>'<tr><td>'+esc(orders.find(o=>o.id===p.order_id)?.order_number||'—')+'</td><td>'+esc(p.method)+'</td><td>'+esc(p.transaction_id)+'</td><td>'+money(p.amount)+'</td><td><span class="pill">'+esc(p.status)+'</span></td><td>'+metaLabel('sh_payments',p)+'</td><td>'+ (roleCan('owner','manager')?'<button class="btn small" data-review="'+p.id+'">Review</button>':'Read only')+'</td></tr>').join('')||'<tr><td colspan="7">No payment reviews</td></tr>';
  $('staffRows').innerHTML=dateFiltered(staff).map(x=>'<tr><td>'+esc(x.email)+'</td><td>'+esc(x.display_name)+'</td><td>'+esc(x.role)+'</td><td>'+ (x.active?'Active':'Disabled')+'</td><td>'+metaLabel('sh_staff',x,x.email)+'</td><td>'+(x.role==='owner'?'Protected':'<button class="btn small" data-edit-staff="'+esc(x.email)+'">Edit</button>')+'</td></tr>').join('')||'<tr><td colspan="6">No staff</td></tr>';
- renderAudit();renderReviews();renderCases();renderInsights();
+ updateCourierToolbar();renderAudit();renderReviews();renderCases();renderInsights();
 }
 
 function renderReviews(){
@@ -781,7 +793,12 @@ $('sendOtp').onclick=loginSend;$('verifyOtp').onclick=loginVerify;
 $('email').onkeydown=e=>{if(e.key==='Enter')loginSend()};$('otp').onkeydown=e=>{if(e.key==='Enter')loginVerify()};
 $('logout').onclick=async()=>{await db.auth.signOut();location.reload()};
 window.addEventListener('sh:reseller-order-created',()=>refresh());
-$('refresh').onclick=()=>{refresh();resellers.refreshPending()};$('closeDrawer').onclick=closeDrawer;
+$('refresh').onclick=()=>{refresh();resellers.refreshPending()};
+$('courierTransferSelected').onclick=()=>apiInt.openOrderTransfer(visibleCourierOrders(),refreshAfterCourier);
+$('courierSelectAll').onchange=e=>{for(const x of $('orderRows').querySelectorAll('[data-courier-select]')){x.checked=e.target.checked;if(x.checked)courierSelections.add(x.dataset.courierSelect);else courierSelections.delete(x.dataset.courierSelect)}updateCourierToolbar()};
+$('orderRows').addEventListener('change',e=>{const x=e.target.closest('[data-courier-select]');if(!x)return;if(x.checked)courierSelections.add(x.dataset.courierSelect);else courierSelections.delete(x.dataset.courierSelect);updateCourierToolbar()});
+$('orderRows').addEventListener('click',e=>{const b=e.target.closest('[data-transfer-order],[data-track-order]');if(!b)return;const o=orders.find(x=>x.id===(b.dataset.transferOrder||b.dataset.trackOrder));if(!o)return;if(b.dataset.transferOrder)apiInt.openOrderTransfer([o],refreshAfterCourier);else apiInt.openShipmentDetails(o,refreshAfterCourier)});
+setInterval(async()=>{if(activePage!=='orders'||document.hidden||apiInt.isTransferOpen()||!$('overlay').classList.contains('hidden')||!canCourier())return;try{orders=(await query('sh_orders')).slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));await refreshCourierOrders()}catch(e){console.warn('Order tracking refresh unavailable',e.message)}},60000);$('closeDrawer').onclick=closeDrawer;
 $('productSearch').oninput=render;
 $('productCategoryFilter').onchange=()=>{catalog.refreshProductFilterOptions();render()};
 $('productSubcategoryFilter').onchange=render;$('orderSearch').oninput=render;$('statusFilter').onchange=render;$('orderPaymentFilter').onchange=render;$('orderPaymentState').onchange=render;
