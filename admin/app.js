@@ -8,7 +8,7 @@ import {setupPromotions} from './promotions.js?v=20261129-promo-v2';
 import {setupCampaignStudio} from './campaign-studio.js?v=20261129-adaptive-color';
 import {setupCookieStudio} from './cookie-studio.js';
 import {setupResellerOperations} from './resellers.js?v=20261125-cancel-zone';
-import {setupIntegrations} from './integrations.js?v=20261203-api-integration';
+import {setupIntegrations} from './integrations.js?v=20261203-weight-kg';
 const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
