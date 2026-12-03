@@ -8,7 +8,7 @@ import {setupPromotions} from './promotions.js?v=20261129-promo-v2';
 import {setupCampaignStudio} from './campaign-studio.js?v=20261129-adaptive-color';
 import {setupCookieStudio} from './cookie-studio.js';
 import {setupResellerOperations} from './resellers.js?v=20261125-cancel-zone';
-import {setupIntegrations} from './integrations.js?v=20261203-courier-v2-bn';
+import {setupIntegrations} from './integrations.js?v=20261203-courier-mapping';
 const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -224,12 +224,12 @@ function cover(product){const gallery=images.filter(i=>i.product_id===product.id
 const courierSelections=new Set();let courierSummary=new Map(),courierSummaryBusy=false;
 const canCourier=()=>roleCan('owner','manager','operator');
 const courierEligible=o=>canCourier()&&['Pending','Confirmed','Processing','Ready to Ship'].includes(o.status)&&!o.tracking_id&&!['booked','submitting','needs_review'].includes(courierSummary.get(o.id)?.booking_state);
-function updateCourierToolbar(){const b=$('courierTransferSelected'),all=$('courierSelectAll');if(!b||!all)return;const inputs=[...$('orderRows').querySelectorAll('[data-courier-select]')];const visible=inputs.filter(x=>x.checked);b.disabled=!canCourier()||!visible.length;b.textContent='Transfer to Courier ('+visible.length+')';all.disabled=!inputs.length;all.checked=inputs.length>0&&visible.length===inputs.length;all.indeterminate=visible.length>0&&visible.length<inputs.length;show('courierTransferTools',canCourier())}
+function updateCourierToolbar(){const b=$('courierTransferSelected'),all=$('courierSelectAll');if(!b||!all)return;const inputs=[...$('orderRows').querySelectorAll('[data-courier-select]')];const visible=inputs.filter(x=>x.checked);b.disabled=!canCourier()||!visible.length;b.textContent='Transfer to Courier ('+visible.length+')';all.disabled=!inputs.length;all.checked=inputs.length>0&&visible.length===inputs.length;all.indeterminate=visible.length>0&&visible.length<inputs.length;show('courierTransferTools',canCourier());const hint=$('courierTransferHint');if(hint)hint.textContent=inputs.length?inputs.length+' eligible visible orders · Select up to 20 per batch.':'No eligible orders in this view. Cancelled, shipped, delivered or already transferred orders cannot be sent again.'}
 function visibleCourierOrders(){return [...$('orderRows').querySelectorAll('[data-courier-select]:checked')].map(el=>orders.find(o=>o.id===el.dataset.courierSelect)).filter(Boolean)}
 async function refreshCourierOrders(){if(courierSummaryBusy||!canCourier())return;courierSummaryBusy=true;try{courierSummary=new Map((await apiInt.shipmentSummaries(orders.map(o=>o.id))).map(s=>[s.order_id,s]));apiInt.setTransferItems(orderItems);render()}catch(e){console.warn('Courier status refresh unavailable',e.message)}finally{courierSummaryBusy=false}}
 async function refreshAfterCourier(){await refresh();await refreshCourierOrders()}
 function courierRowInfo(o){const s=courierSummary.get(o.id);if(!s&&!o.tracking_id)return '';return '<div class="muted">'+esc(s?.provider||o.courier||'Courier')+' · '+esc(s?.internal_status||'Tracking assigned')+'</div><div class="muted">'+esc(s?.consignment_id||o.tracking_id||s?.booking_state||'—')+'</div>'+(s?.last_synced_at?'<div class="muted">Synced '+esc(fmtDate(s.last_synced_at))+'</div>':'')}
-function courierRowActions(o){if(!canCourier())return '';return (courierEligible(o)?'<button type="button" class="btn small" data-transfer-order="'+esc(o.id)+'">Transfer</button>':'')+((courierSummary.has(o.id)||o.tracking_id)?'<button type="button" class="btn small" data-track-order="'+esc(o.id)+'">Tracking</button>':'')}
+function courierRowActions(o){if(!canCourier())return '';return (courierEligible(o)?'<button type="button" class="btn small" data-transfer-order="'+esc(o.id)+'">Transfer</button>':'<span class="muted" title="Only unbooked Pending, Confirmed, Processing or Ready to Ship orders may be transferred">Not eligible for transfer</span>')+((courierSummary.has(o.id)||o.tracking_id)?'<button type="button" class="btn small" data-track-order="'+esc(o.id)+'">Tracking</button>':'')}
 
 function render(){
  if(!rangeValid()){notice('appMsg','From date must be on or before To date.',true);return;}

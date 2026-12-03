@@ -3,7 +3,7 @@
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './config.js';
 
 const FN=SUPABASE_URL+'/functions/v1/shopyhat-integrations';
-const SECTIONS=[['dashboard','API Dashboard'],['apps','Connected Applications'],['couriers','Courier Integrations'],['ecommerce','E-commerce Integrations'],['credentials','API Credentials'],['webhooks','Webhooks'],['docs','API Documentation'],['logs','API Logs & Activity'],['settings','Connection Settings']];
+const SECTIONS=[['dashboard','API Dashboard'],['apps','Connected Applications'],['couriers','Courier Integrations'],['ecommerce','E-commerce Integrations'],['credentials','API Credentials'],['mapping','Data & Status Mapping'],['webhooks','Webhooks'],['docs','API Documentation'],['logs','API Logs & Activity'],['settings','Connection Settings']];
 const LOGO={steadfast:'#1a73e8',pathao:'#e5322d',redx:'#d32f2f',paperfly:'#0b6e4f',ecourier:'#f57c00',carrybee:'#f4b400',woocommerce:'#7f54b3',shopify:'#5e8e3e',magento:'#ee672f',opencart:'#23a1d1',sundarban:'#6d4c41',dhl:'#d40511',fedex:'#4d148c'};
 function parcelWeightGrams(raw){const s=String(raw??'').trim();if(!s)return undefined;const kg=Number(s);if(!/^\d+(?:\.\d{1,2})?$/.test(s)||!Number.isFinite(kg)||kg<0.05||kg>30)throw Error('Enter a parcel weight between 0.05 and 30 kg (up to 2 decimal places).');return Math.round(kg*1000)}
 function transferInput(order,weight,cod){const grams=parcelWeightGrams(weight);if(grams===undefined)throw Error('Enter actual parcel weight in kg.');const s=String(cod??'').trim();if(!/^\d+$/.test(s))throw Error('COD must be a non-negative whole taka amount.');const amount=Number(s),total=Number(order.total);if(!Number.isSafeInteger(amount)||!Number.isFinite(total)||total<0||amount>Math.round(total))throw Error('COD cannot exceed order total.');if((String(order.payment_method).toUpperCase()!=='COD'||/^(paid|verified|collected - cod)$/i.test(String(order.payment_status||'').trim()))&&amount!==0)throw Error('Prepaid or paid orders must have zero COD.');return {weight_g:grams,cod_amount:amount}}
@@ -63,7 +63,7 @@ export function setupIntegrations({db,roleCan,notify}){
  function syncNav(){const on=panel&&!panel.classList.contains('hidden');document.querySelectorAll('[data-ai-section]').forEach(b=>{b.classList.toggle('hidden',!(on&&roleCan('owner','manager')));b.classList.toggle('active',b.dataset.aiSection===section)})}
  function reload(){const tab=document.getElementById('apiIntTab');if(tab)tab.classList.toggle('hidden',!roleCan('owner','manager'))}
  async function go(key){section=key;syncNav();view.replaceChildren(h('div',{class:'ai-spin',text:'Loading…'}));note('');
-  try{await ensureCatalog();const fn={dashboard,apps:()=>appsView(null),couriers:couriersView,ecommerce:ecomView,credentials:credentialsView,webhooks:webhooksView,docs:docsView,logs:logsView,settings:settingsView}[key];const node=await fn();view.replaceChildren(node)}
+  try{await ensureCatalog();const fn={dashboard,apps:()=>appsView(null),couriers:couriersView,ecommerce:ecomView,credentials:credentialsView,mapping:mappingView,webhooks:webhooksView,docs:docsView,logs:logsView,settings:settingsView}[key];const node=await fn();view.replaceChildren(node)}
   catch(e){view.replaceChildren(h('div',{class:'ai-empty',text:e.message}));note(e.message,true)}}
 
  /* ---------------- 1. dashboard ---------------- */
@@ -85,7 +85,7 @@ export function setupIntegrations({db,roleCan,notify}){
  /* ---------------- integration cards ---------------- */
  function card(i){
   const p=prov(i.provider);const m=i.last_test_ok?['Credentials verified','ok']:(MATURITY[i.maturity]||['','']);
-  const actions=h('div',{class:'tools'},btn('Configure',()=>openEditor(i.id)),btn('Test',()=>run('Testing '+i.display_name,async()=>{const r=await api('test_connection',{id:i.id});note((r.test.ok?'✔ ':'✘ ')+r.test.detail,!r.test.ok);await go(section)})),
+  const actions=h('div',{class:'tools'},btn('Configure',()=>openEditor(i.id)),btn('Mapping',()=>{section='mapping';syncNav();return openMapping(i.id)}),btn('Test',()=>run('Testing '+i.display_name,async()=>{const r=await api('test_connection',{id:i.id});note((r.test.ok?'✔ ':'✘ ')+r.test.detail,!r.test.ok);await go(section)})),
    i.status==='active'?btn('Disconnect',()=>{if(confirm('Disconnect '+i.display_name+'? Automatic syncing for it will stop.'))run('Disconnecting',async()=>{await api('set_status',{id:i.id,status:'inactive'});note('Disconnected.');await go(section)})}):btn('Connect',()=>run('Connecting '+i.display_name,async()=>{const r=await api('connect_integration',{id:i.id});if(!r.ok)throw Error(r.error);note('✔ Connected. '+(r.detail||''));await go(section)}),'btn small primary'));
   return h('div',{class:'ai-card ai-int'},h('div',{class:'ai-head'},logo(i.provider,i.provider_label),h('div',{},h('h4',{text:i.display_name}),h('small',{class:'muted',text:(p?.label||i.provider)+' · '+i.environment}))),
    h('div',{},statusPill(i.status),' ',i.is_default?pill('Default','info'):null,' ',h('small',{class:'muted',text:i.stats_24h.ok+' ok / '+i.stats_24h.fail+' failed (24h)'})),
@@ -159,19 +159,34 @@ export function setupIntegrations({db,roleCan,notify}){
   return h('details',{class:'ai-card'},h('summary',{text:'Universal connector · endpoints & API response inspector'}),h('p',{class:'muted',text:'Define any REST, GraphQL or XML call. Built-in couriers and stores already include theirs; use this for custom platforms or to add couriers such as Sundarban, DHL or FedEx.'}),list,f,out);
  }
  /* mappings */
- function mappingsBlock(full){
+ let selectedMappingId=null;
+ async function mappingView(){
+  const ints=await listFor(['courier','ecommerce','custom']);
+  if(!ints.length)return h('div',{class:'ai-card'},h('h2',{text:'Data & Status Mapping'}),h('p',{text:'প্রথমে একটি API integration যোগ করুন।'}));
+  const selected=ints.find(i=>i.id===selectedMappingId)||ints.find(i=>i.is_default)||ints[0];selectedMappingId=selected.id;
+  const chooser=sel('mapping_partner',ints.map(i=>[i.id,i.display_name+' · '+i.environment]),selected.id);
+  chooser.onchange=()=>openMapping(chooser.value);
+  const full=await api('get_integration',{id:selected.id});
+  const mapping=mappingsBlock(full,()=>openMapping(selected.id));mapping.open=true;
+  const endpoints=inspectorBlock(full,full.integration.provider);
+  const statusGuide=h('div',{class:'ai-card'},h('h3',{text:'Status mapping — দ্বিতীয় ধাপ'}),h('p',{text:'প্রথমে partner status → normalized shipment status এখানে map করুন। এরপর Connection Settings-এ shipment status → SHOPYHAT Order Status মিলিয়ে Save status flow করুন।'}),btn('Open Order Status Flow',()=>go('settings'),'btn'));
+  return h('div',{class:'ai-wrap'},h('div',{class:'ai-card'},h('h2',{text:'Data & Status Mapping | ডাটা ও স্ট্যাটাস ম্যাপিং'}),h('p',{class:'muted',text:'Partner নির্বাচন করে field, status, SKU ও custom endpoint mapping দেখুন। Built-in courier-এর জন্য সাধারণত আলাদা field mapping প্রয়োজন নেই।'}),field('Select partner',chooser),btn('বাংলা ব্যবহার নির্দেশিকা',()=>go('docs'),'btn')),mapping,statusGuide,endpoints);
+ }
+ async function openMapping(id){selectedMappingId=id;await go('mapping')}
+ function mappingsBlock(full,onSaved=()=>openEditor(full.integration.id)){
   const id=full.integration.id;const orderSt=catalog.order_statuses,shipSt=catalog.shipment_statuses;
   const fm=h('form',{class:'ai-row'},sel('direction',['inbound','outbound'],'inbound'),sel('entity',['order','item'],'order'),h('input',{name:'target_field',placeholder:'target e.g. customer.phone',required:true}),h('input',{name:'source_path',placeholder:'source e.g. buyer.mobile',required:true}),sel('transform',['none','trim','upper','lower','phone_bd','number','string','date_iso','join_lines'],'none'),h('button',{class:'btn small primary',text:'Save field mapping'}));
-  fm.onsubmit=e=>{e.preventDefault();const g=n=>fm.elements[n].value;run('Saving',async()=>{await api('save_field_mapping',{integration_id:id,direction:g('direction'),entity:g('entity'),target_field:g('target_field'),source_path:g('source_path'),transform:g('transform')});await openEditor(id)})};
-  const sm=h('form',{class:'ai-row'},sel('scope',[['order','Order status'],['shipment','Courier status']],'order'),h('input',{name:'external_status',placeholder:'External status',required:true}),sel('internal_status',[...orderSt,...shipSt.filter(s=>!orderSt.includes(s))],'Confirmed'),h('button',{class:'btn small primary',text:'Save status mapping'}));
-  sm.onsubmit=e=>{e.preventDefault();run('Saving',async()=>{await api('save_status_mapping',{integration_id:id,scope:sm.elements.scope.value,external_status:sm.elements.external_status.value,internal_status:sm.elements.internal_status.value});await openEditor(id)})};
+  fm.onsubmit=e=>{e.preventDefault();const g=n=>fm.elements[n].value;run('Saving',async()=>{await api('save_field_mapping',{integration_id:id,direction:g('direction'),entity:g('entity'),target_field:g('target_field'),source_path:g('source_path'),transform:g('transform')});await onSaved()})};
+  const sm=h('form',{class:'ai-row'},sel('scope',[['order','Order status'],['shipment','Courier status']],full.integration.kind==='courier'?'shipment':'order'),h('input',{name:'external_status',placeholder:'External status',required:true}),sel('internal_status',[...orderSt,...shipSt.filter(s=>!orderSt.includes(s))],'Confirmed'),h('button',{class:'btn small primary',text:'Save status mapping'}));
+  const refreshStatusOptions=()=>{const input=sm.elements.internal_status;const choices=sm.elements.scope.value==='shipment'?shipSt:orderSt;input.replaceChildren(...choices.map(x=>new Option(x,x)))};sm.elements.scope.onchange=refreshStatusOptions;refreshStatusOptions();
+  sm.onsubmit=e=>{e.preventDefault();run('Saving',async()=>{await api('save_status_mapping',{integration_id:id,scope:sm.elements.scope.value,external_status:sm.elements.external_status.value,internal_status:sm.elements.internal_status.value});await onSaved()})};
   const km=h('form',{class:'ai-row'},h('input',{name:'external_sku',placeholder:'External SKU',required:true}),h('input',{name:'internal_sku',placeholder:'Your SKU',required:true}),h('button',{class:'btn small primary',text:'Save SKU mapping'}));
-  km.onsubmit=e=>{e.preventDefault();run('Saving',async()=>{await api('save_sku_mapping',{integration_id:id,external_sku:km.elements.external_sku.value,internal_sku:km.elements.internal_sku.value});await openEditor(id)})};
+  km.onsubmit=e=>{e.preventDefault();run('Saving',async()=>{await api('save_sku_mapping',{integration_id:id,external_sku:km.elements.external_sku.value,internal_sku:km.elements.internal_sku.value});await onSaved()})};
   const pv=h('textarea',{rows:5,placeholder:'Paste a sample order JSON from the other platform to preview how it will be imported (nothing is imported).'});const pvOut=h('pre',{class:'ai-code',hidden:true});
   return h('details',{class:'ai-card'},h('summary',{text:'Data mapping · fields, statuses, SKUs'}),h('p',{class:'muted',text:'Map the other platform\'s data to SHOPYHAT. Built-in stores are mapped automatically; add rows only to override or for custom platforms.'}),
-   h('h4',{text:'Field mappings'}),table([{h:'Direction',f:r=>r.direction},{h:'Entity',f:r=>r.entity},{h:'Target',f:r=>r.target_field},{h:'Source',f:r=>r.source_path},{h:'Transform',f:r=>r.transform},{h:'',f:r=>btn('Remove',()=>run('Removing',async()=>{await api('delete_field_mapping',{id:r.id});await openEditor(id)}),'btn small danger')}],full.field_mappings,'No field mappings (the canonical JSON format is used).'),fm,
-   h('h4',{text:'Status mappings'}),table([{h:'Type',f:r=>r.scope},{h:'External status',f:r=>r.external_status},{h:'→ SHOPYHAT',f:r=>r.internal_status},{h:'',f:r=>btn('Remove',()=>run('Removing',async()=>{await api('delete_status_mapping',{id:r.id});await openEditor(id)}),'btn small danger')}],full.status_mappings,'Using built-in defaults.'),sm,
-   h('h4',{text:'SKU mappings'}),table([{h:'External SKU',f:r=>r.external_sku},{h:'',f:r=>btn('Remove',()=>run('Removing',async()=>{await api('delete_sku_mapping',{id:r.id});await openEditor(id)}),'btn small danger')}],full.sku_mappings,'External SKUs matching your own SKU need no mapping.'),km,
+   h('h4',{text:'Field mappings'}),table([{h:'Direction',f:r=>r.direction},{h:'Entity',f:r=>r.entity},{h:'Target',f:r=>r.target_field},{h:'Source',f:r=>r.source_path},{h:'Transform',f:r=>r.transform},{h:'',f:r=>btn('Remove',()=>run('Removing',async()=>{await api('delete_field_mapping',{id:r.id});await onSaved()}),'btn small danger')}],full.field_mappings,'No field mappings (the canonical JSON format is used).'),fm,
+   h('h4',{text:'Status mappings'}),table([{h:'Type',f:r=>r.scope},{h:'External status',f:r=>r.external_status},{h:'→ SHOPYHAT',f:r=>r.internal_status},{h:'',f:r=>btn('Remove',()=>run('Removing',async()=>{await api('delete_status_mapping',{id:r.id});await onSaved()}),'btn small danger')}],full.status_mappings,'Using built-in defaults.'),sm,
+   h('h4',{text:'SKU mappings'}),table([{h:'External SKU',f:r=>r.external_sku},{h:'',f:r=>btn('Remove',()=>run('Removing',async()=>{await api('delete_sku_mapping',{id:r.id});await onSaved()}),'btn small danger')}],full.sku_mappings,'External SKUs matching your own SKU need no mapping.'),km,
    h('h4',{text:'Preview an incoming order'}),pv,btn('Preview import',()=>run('Previewing',async()=>{const r=await api('preview_inbound',{integration_id:id,payload:parseJson(pv.value,'Payload')});pvOut.hidden=false;pvOut.textContent=r.normalized?JSON.stringify(r.normalized,null,2)+'\n\n'+r.note:r.note}),'btn'),pvOut);
  }
  function webhookBlock(full){
