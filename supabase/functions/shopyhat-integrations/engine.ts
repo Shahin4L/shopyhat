@@ -327,6 +327,47 @@ export async function pushOrder(integ: any, orderId: string, actor = 'system') {
     throw pe;
   }
 }
+export function defaultStatusAction(kind: string, status: string): string { return kind === 'courier' && status === 'Cancelled' ? 'cancel' : 'local'; }
+export function nativeStatusSupported(provider: string, status: string): boolean { return (provider==='woocommerce' && ['Confirmed','Delivered','Cancelled'].includes(status)) || (provider==='shopify' && status==='Cancelled'); }
+export async function runLocalStatusJob(integ: any, payload: any, jobId: number) {
+  if (!integ || integ.status!=='active') throw Error('Partner is not active; review status sync');
+  const orderId=String(payload.order_id||''), expected=String(payload.order_status||'');
+  const {data: order,error}=await db.from('sh_orders').select('*').eq('id',orderId).maybeSingle(); if(error)throw error;
+  if(!order || order.status!==expected) return {skipped:true,reason:'status changed since queue'};
+  const policy=await setting<any>('status_outbound',integ.id,{});
+  const rule=policy?.[expected] || {action:defaultStatusAction(integ.kind,expected)};
+  if(rule.action!==payload.action || rule.action==='local')return {skipped:true,reason:'policy changed'};
+  const {data: sh}=integ.kind==='courier'?await db.from('sh_courier_shipments').select('*').eq('id',payload.shipment_id||'00000000-0000-0000-0000-000000000000').eq('integration_id',integ.id).eq('order_id',orderId).maybeSingle():{data:null};
+  const {data: map}=integ.kind!=='courier'?await db.from('sh_external_order_mappings').select('*').eq('id',payload.mapping_id||'00000000-0000-0000-0000-000000000000').eq('integration_id',integ.id).eq('order_id',orderId).eq('direction','outbound').eq('sync_status','synced').maybeSingle():{data:null};
+  const log=async(status:any,details:any)=>syncLog({integration_id:integ.id,order_id:orderId,external_id:sh?.consignment_id||map?.external_order_id,direction:'outbound',action:'configured_status',status,details});
+  if(rule.action==='cancel'){
+    if(expected!=='Cancelled'||integ.kind!=='courier'||!sh?.consignment_id)throw Error('Invalid cancellation rule or missing shipment');
+    if(sh.booking_state==='cancelled'||sh.internal_status==='cancelled'){await log('skipped',{reason:'already cancelled'});return}
+    if(sh.booking_state!=='booked'||SHIP_TERMINAL.has(sh.internal_status))throw Error('Shipment not eligible for cancellation; check partner portal');
+    // Check current courier state before issuing a potentially destructive cancellation.
+    const fresh=await syncShipment(sh.id,'status-policy');const {data: current}=await db.from('sh_courier_shipments').select('booking_state,internal_status').eq('id',sh.id).maybeSingle();
+    if(current?.booking_state==='cancelled'||current?.internal_status==='cancelled'){await log('skipped',{reason:'already cancelled at partner'});return}
+    if(!current||current.booking_state!=='booked'||!['booked','pickup_pending'].includes(current.internal_status)||!['booked','pickup_pending'].includes(fresh?.internal))throw Error('Courier may already have picked up parcel; use return workflow / review');
+    await cancelShipment(sh.id,'SHOPYHAT order cancelled','status-policy');
+    await log('success',{order_status:expected,action:'cancel',job_id:jobId});return;
+  }
+  if(rule.action==='native'){
+    if(!map||!nativeStatusSupported(integ.provider,expected))throw Error('Native status action unsupported or partner order missing');
+    const prov=PROVIDERS[integ.provider];if(!prov.pushStatus)throw Error('No native status API');
+    const result=await prov.pushStatus(await makeCtx(integ),map.external_order_id,expected);if(!result.ok||result.unsupported)throw Error('Partner did not confirm status update');
+    await db.from('sh_external_order_mappings').update({external_status:expected,last_synced_at:nowIso()}).eq('id',map.id);
+  }else if(rule.action==='endpoint'){
+    if(!String(rule.target||'').trim()||rule.target!==payload.target)throw Error('Target changed; review before resending');
+    if(integ.kind==='courier'&&(!sh?.consignment_id||sh.booking_state!=='booked'||SHIP_TERMINAL.has(sh.internal_status)))throw Error('No eligible booked shipment');
+    if(integ.kind!=='courier'&&!map?.external_order_id)throw Error('No linked partner order');
+    const ep=await endpointFor(integ.id,'update_status');if(!ep||!['POST','PUT','PATCH'].includes(ep.method))throw Error('Configure an active POST/PUT/PATCH update_status endpoint');
+    const r=await runEndpoint(integ,ep,{order,shipment:{consignment_id:sh?.consignment_id,tracking_code:sh?.tracking_code,ref:sh?.merchant_ref},external_order_id:map?.external_order_id,target_status:rule.target},'status-policy');
+    if(!r.http.ok)throw Error('Partner status request failed: HTTP '+r.http.status);
+    // Do not infer actual shipment movement from a local status edit.
+  }else throw Error('Unknown status action');
+  await log('success',{order_status:expected,action:rule.action,job_id:jobId});
+}
+
 export async function pushOrderStatus(_integ: any, _orderId: string) {
   // Includes previously queued status jobs; never perform an external status API call.
   return { skipped:true, reason:'local status isolation' };
@@ -471,7 +512,7 @@ async function runJob(job: any) {
     if (job.job_type === 'book_shipment') { const ab = await setting<any>('auto_book', null, null); if (!ab?.enabled) { await db.from('sh_integration_jobs').update({ status:'done', finished_at:nowIso(), last_error:null }).eq('id',job.id); return; } const r = await bookShipment({ orderId: job.payload.order_id, integrationId: job.payload.integration_id || null, actor: 'auto-book' }); if (!r.ok && !r.needs_review && r.kind !== 'ambiguous' && r.kind !== 'rate_limit') throw Object.assign(new Error(r.error || 'booking failed'), { permanent: true }); if (!r.ok && r.kind) throw new ProviderError(r.error, r.kind); }
     else if (job.job_type === 'sync_shipment') await syncShipment(job.payload.shipment_id);
     else if (job.job_type === 'pull_orders') { if (!integ || integ.status !== 'active') throw Object.assign(new Error('integration inactive'), { permanent: true }); const r = await pullOrders(integ); if (r.more) await enqueue('pull_orders', integ.id, {}, `pull:${integ.id}:more:${Date.now()}`); }
-    else if (job.job_type === 'push_order') { if (!integ || integ.status !== 'active') throw Object.assign(new Error('integration inactive'), { permanent: true }); if (job.payload.mode === 'status') await pushOrderStatus(integ, job.payload.order_id); else await pushOrder(integ, job.payload.order_id); }
+    else if (job.job_type === 'push_order') { if (!integ || integ.status !== 'active') throw Object.assign(new Error('integration inactive'), { permanent: true }); if(job.payload.mode==='local_status') { try {await runLocalStatusJob(integ,job.payload,job.id)} catch(e) {if(job.payload.shipment_id)await db.from('sh_courier_shipments').update({last_error:('Status sync needs review: '+errMsg(e)).slice(0,400)}).eq('id',job.payload.shipment_id).eq('integration_id',integ.id);await syncLog({integration_id:integ.id,order_id:job.payload.order_id,direction:'outbound',action:'configured_status',status:'failed',error:errMsg(e)});throw Object.assign(new Error('Review partner portal before retry: '+errMsg(e)),{permanent:true})} } else if (job.payload.mode === 'status') await pushOrderStatus(integ, job.payload.order_id); else await pushOrder(integ, job.payload.order_id); }
     else if (job.job_type === 'process_webhook') { const { data: ev } = await db.from('sh_webhook_events').select('*').eq('id', job.payload.event_id).maybeSingle(); if (ev?.payload) await processInboundEvent(ev); }
     else if (job.job_type === 'deliver_webhook') await deliverEvent(job.payload.event_id);
     await db.from('sh_integration_jobs').update({ status: 'done', finished_at: nowIso(), last_error: null }).eq('id', job.id);

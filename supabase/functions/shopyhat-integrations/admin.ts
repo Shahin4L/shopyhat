@@ -3,7 +3,7 @@ import { db, isUuid, nowIso, randHex, rate, audit, vaultSave, vaultRead, vaultWi
 import { PROVIDERS, catalog, ProviderError, ORDER_STATUSES, SHIP_STATUSES } from './providers.ts';
 import {
   loadIntegration, activeCredentialRow, storeCredentials, revokeCredentials, testConnection, runEndpoint, bookShipment, syncShipment, cancelShipment, resolveShipment, selectCourier,
-  pullOrders, pushOrder, normalizeCustom, deliverEvent, processInboundEvent, sendTestEvent, errMsg, enqueue, makeCtx,
+  pullOrders, pushOrder, defaultStatusAction, nativeStatusSupported, normalizeCustom, deliverEvent, processInboundEvent, sendTestEvent, errMsg, enqueue, makeCtx,
 } from './engine.ts';
 
 export class Bad extends Error {}
@@ -12,7 +12,7 @@ const ACL: Record<string, Level> = {
   dashboard: 'read', catalog: 'read', list_integrations: 'read',
   get_integration: 'admin', save_integration: 'admin', set_status: 'admin', connect_integration: 'admin', delete_integration: 'admin', test_connection: 'admin', rotate_credentials: 'admin', revoke_credentials: 'admin',
   save_endpoint: 'admin', delete_endpoint: 'admin', run_endpoint: 'admin', save_field_mapping: 'admin', delete_field_mapping: 'admin', save_status_mapping: 'admin', delete_status_mapping: 'admin', save_sku_mapping: 'admin', delete_sku_mapping: 'admin',
-  list_webhooks: 'admin', save_webhook: 'admin', rotate_webhook_secret: 'admin', delete_webhook: 'admin', send_test_webhook: 'admin', preview_inbound: 'admin', get_settings: 'admin', save_settings: 'admin',
+  list_webhooks: 'admin', save_webhook: 'admin', rotate_webhook_secret: 'admin', delete_webhook: 'admin', send_test_webhook: 'admin', preview_inbound: 'admin', get_settings: 'admin', save_settings: 'admin', save_status_policy: 'admin',
   list_api_logs: 'ops', list_sync_logs: 'ops', list_webhook_events: 'ops', list_shipments: 'ops', order_shipments: 'ops', list_jobs: 'ops', retry_job: 'ops', retry_webhook_event: 'ops',
   book_shipment: 'ops', preview_courier: 'ops', courier_lookup: 'ops', sync_shipment: 'ops', cancel_shipment: 'ops', resolve_shipment: 'ops', push_order: 'ops', pull_orders: 'ops',
 };
@@ -236,6 +236,21 @@ export async function handleAdmin(body: any, staff: Staff): Promise<unknown> {
     case 'pull_orders': { const i = await mustIntegration(body.integration_id); if (i.status !== 'active') return { ok: false, error: 'Integration is not active' }; try { const r = await pullOrders(i, who); return { ok: true, result: r }; } catch (e) { return { ok: false, error: errMsg(e) }; } }
 
     case 'get_settings': { const { data } = await db.from('sh_integration_settings').select('key,value').is('integration_id', null); return { ok: true, settings: Object.fromEntries((data || []).filter((r: any) => !['outbound_cursor', 'last_purge'].includes(r.key)).map((r: any) => [r.key, r.value])) }; }
+    case 'save_status_policy': {
+      const i=await mustIntegration(body.integration_id),rules=body.rules;if(!rules||typeof rules!=='object'||Array.isArray(rules))throw new Bad('Invalid status policy');
+      const {data: eps}=await db.from('sh_integration_endpoints').select('method,operation,active').eq('integration_id',i.id).eq('active',true);
+      const provider=PROVIDERS[i.provider],out:Record<string,unknown>={};
+      const endpoint=(eps||[]).some((e:any)=>e.operation==='update_status'&&['POST','PUT','PATCH'].includes(e.method));
+      const canCancel=!!provider?.cancel||(eps||[]).some((e:any)=>e.operation==='cancel'&&['POST','PUT','PATCH','DELETE'].includes(e.method));
+      for(const status of ORDER_STATUSES){const r=rules[status]||{action:defaultStatusAction(i.kind,status)};const action=String(r.action||'local');
+        if(action==='local')out[status]={action};
+        else if(action==='cancel'&&i.kind==='courier'&&status==='Cancelled'&&canCancel)out[status]={action};
+        else if(action==='native'&&i.kind!=='courier'&&nativeStatusSupported(i.provider,status))out[status]={action};
+        else if(action==='endpoint'&&endpoint&&!(i.kind==='courier'&&status==='Cancelled'))out[status]={action,target:str(r.target,1,80,'Partner status')};
+        else throw new Bad('Unsupported outbound action for '+status);
+      }
+      await putSetting('status_outbound',out,i.id);await audit(staff,'integration',i.id,i.display_name,'UPDATE',{status_policy:out});return {ok:true};
+    }
     case 'save_settings': {
       const key = String(body.key || ''); const v = body.value;
       if (key === 'courier_rules') { if (!v || !['manual', 'rules'].includes(v.mode) || !Array.isArray(v.rules ?? [])) throw new Bad('Invalid rules'); const ids = [...(v.rules || []).map((r: any) => r.integration_id), v.fallback_integration_id].filter(Boolean); for (const id of ids) need(id, 'courier'); if ((v.rules || []).length > 30) throw new Bad('Too many rules'); await putSetting(key, { mode: v.mode, fallback_integration_id: v.fallback_integration_id || null, rules: (v.rules || []).map((r: any) => ({ name: String(r.name || '').slice(0, 60), integration_id: r.integration_id, when: r.when && typeof r.when === 'object' ? { zone: ['dhaka', 'outside'].includes(r.when.zone) ? r.when.zone : undefined, cod: typeof r.when.cod === 'boolean' ? r.when.cod : undefined, payment_method: r.when.payment_method ? String(r.when.payment_method).slice(0, 30) : undefined, min_total: r.when.min_total != null && r.when.min_total !== '' ? Number(r.when.min_total) : undefined, max_total: r.when.max_total != null && r.when.max_total !== '' ? Number(r.when.max_total) : undefined, address_contains: Array.isArray(r.when.address_contains) ? r.when.address_contains.map((s: unknown) => String(s).slice(0, 40)).slice(0, 20) : undefined } : {} })) }); }
