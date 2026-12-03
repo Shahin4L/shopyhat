@@ -1,5 +1,5 @@
 import { assertEquals, assert, assertFalse } from './assert.ts';
-import { redact, redactText, redactHeaders, render, normPhone, toE164, getPath, setPath, timingEq, hmacB64, hmacHex, applyTransform, assertPublicHttps, xmlGet } from '../core.ts';
+import { redact, redactText, redactHeaders, render, normPhone, toE164, getPath, setPath, timingEq, hmacB64, hmacHex, applyTransform, assertPublicHttps, blockedDnsAddress, xmlGet } from '../core.ts';
 import { mapShipmentStatus, PROVIDERS, slug, type Ctx } from '../providers.ts';
 
 const ctx = (creds: Record<string, string>): Ctx => ({ integ: { id: 'x' }, creds, cfg: {}, base: 'https://x.example.com', call: null as any, raw: null as any });
@@ -65,4 +65,11 @@ Deno.test('SSRF guard rejects unsafe destinations', async () => {
 });
 Deno.test('every provider is internally consistent', () => {
   for (const p of Object.values(PROVIDERS)) { assert(p.key && p.label); if (p.maturity !== 'template' && p.kind === 'courier') assert(p.book && p.track, `${p.key} must support book/track`); if (p.supports.webhook && p.kind === 'courier') assert(p.verifyWebhook && p.parseWebhook, `${p.key} webhook`); if (p.hosts) for (const h of Object.values(p.hosts)) assert(String(h).startsWith('https://'), `${p.key} host https`); for (const f of p.credentials) assert(f.name && f.label); }
+});
+
+Deno.test('CarryBee public Cloudflare IPv6 DNS exception remains host-scoped', () => {
+  const host = 'developers.carrybee.com';
+  for (const ip of ['104.26.2.132', '172.67.69.210', '2606:4700:20::681a:284', '2606:4700:20::ac43:45d2']) assertFalse(blockedDnsAddress(host, ip), ip);
+  for (const ip of ['127.0.0.1','10.0.0.1','169.254.169.254','172.16.0.1','192.168.0.1','100.64.0.1','::1','::','::ffff:127.0.0.1','fc00::1','fd00::1','fe80::1','2001:db8::1','2606:4700:::1']) assert(blockedDnsAddress(host, ip), ip);
+  for (const h of ['example.com','developers.carrybee.com.evil.example','stage-sandbox.carrybee.com']) assert(blockedDnsAddress(h, '2606:4700:20::681a:284'), h);
 });

@@ -148,6 +148,17 @@ const localIp = (s: string) => {
   const p = ip.split('.').map(Number);
   return p.some((x) => x > 255) || p[0] === 0 || p[0] === 10 || p[0] === 127 || p[0] >= 224 || (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168) || (p[0] === 100 && p[1] >= 64 && p[1] <= 127) || (p[0] === 192 && p[1] === 0);
 };
+// CarryBee's verified production host publishes Cloudflare public IPv6 records.
+// Keep the existing fail-closed IPv6 policy for all other hosts and ranges.
+export function blockedDnsAddress(host: string, ip: string): boolean {
+  if (host === 'developers.carrybee.com' && /^2606:4700:[0-9a-f:]+$/i.test(ip)) {
+    try {
+      const canonical = new URL('https://[' + ip + ']/').hostname;
+      if (canonical.toLowerCase().startsWith('[2606:4700:')) return false;
+    } catch { return true; }
+  }
+  return localIp(ip);
+}
 const dnsOk = new Map<string, number>();
 export async function assertPublicHttps(raw: string, allowHosts?: string[] | null): Promise<URL> {
   let u: URL;
@@ -161,7 +172,7 @@ export async function assertPublicHttps(raw: string, allowHosts?: string[] | nul
     const rec = await Promise.allSettled([Deno.resolveDns(h, 'A'), Deno.resolveDns(h, 'AAAA')]);
     const addrs = rec.flatMap((x) => (x.status === 'fulfilled' ? (x.value as string[]) : []));
     if (!addrs.length) throw new HttpError('Host could not be resolved');
-    if (addrs.some((ip) => localIp(ip))) throw new HttpError('Host resolves to a non-public address');
+    if (addrs.some((ip) => blockedDnsAddress(h, ip))) throw new HttpError('Host resolves to a non-public address');
     dnsOk.set(h, Date.now());
   }
   return u;
