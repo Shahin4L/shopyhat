@@ -158,6 +158,7 @@ export async function selectCourier(order: any): Promise<{ integration: any; rea
   return { integration: active[0], reason: 'highest priority active courier' };
 }
 export type BookArgs = { orderId: string; integrationId?: string | null; location?: any; codAmount?: number; weightG?: number; note?: string; actor: string };
+function invoiceCOD(order: any): number{const total=Number(order.total),status=String(order.payment_status||'').trim().toLowerCase(),method=String(order.payment_method||'').trim().toUpperCase();if(order.total==null||!Number.isFinite(total)||total<0)throw Error('Invalid invoice total. Review the order.');if(total===0||['paid','verified','verified - paid','collected - cod','payment completed','completed - paid'].includes(status))return 0;if(['unpaid - cod','unpaid','rejected'].includes(status)||(method==='COD'&&status==='pending')){if(!Number.isSafeInteger(total))throw Error('Invoice contains fractional taka; review with finance before courier transfer.');return total}throw Error('Payment is not verified as paid or unpaid. Review payment before courier transfer.');}
 export async function bookShipment(a: BookArgs): Promise<any> {
   const { data: order } = await db.from('sh_orders').select('*').eq('id', a.orderId).maybeSingle(); if (!order) return { ok: false, error: 'Order not found' };
   if (!['Pending', 'Confirmed', 'Processing', 'Ready to Ship'].includes(order.status)) return { ok: false, error: `Orders in "${order.status}" status cannot be booked with a courier` };
@@ -167,11 +168,9 @@ export async function bookShipment(a: BookArgs): Promise<any> {
   if (!integ || integ.kind !== 'courier') return { ok: false, error: 'Courier integration not found' }; if (integ.status !== 'active') return { ok: false, error: `${integ.display_name} is not active` };
   const prov = PROVIDERS[integ.provider]; const isBd = prov.country === 'BD';
   const phone = normPhone(order.customer_phone); if (!phone) return { ok: false, error: 'Order has no valid customer phone number' }; if (isBd && !isBdMobile(phone)) return { ok: false, error: `${prov.label} requires a Bangladesh mobile number (01XXXXXXXXX or +8801XXXXXXXXX)` };
-  const paid = /^(paid|verified|collected - cod)$/i.test(String(order.payment_status||'').trim());
-  const isCod = String(order.payment_method).toUpperCase() === 'COD';
-  const total = Number(order.total);
-  const cod = a.codAmount != null ? Number(a.codAmount) : isCod && !paid ? Math.round(total) : 0;
-  if (!Number.isFinite(total) || total < 0 || !Number.isSafeInteger(cod) || cod < 0 || cod > Math.round(total) || ((!isCod || paid) && cod !== 0)) return { ok: false, error: 'Invalid COD amount: use whole taka within the unpaid COD order total; prepaid/paid orders require zero COD' };
+  let cod: number;
+  try { cod = invoiceCOD(order); } catch(e) { return {ok:false,error:e instanceof Error?e.message:'Invalid invoice payment state'}; }
+  if (a.codAmount != null && (typeof a.codAmount !== 'number' || a.codAmount !== cod)) return {ok:false,error:'COD must match the current invoice balance; refresh the order and review payment'};
   if (a.weightG != null && (!Number.isSafeInteger(Number(a.weightG)) || Number(a.weightG)<50 || Number(a.weightG)>30000)) return {ok:false,error:'Parcel weight must be between 50 and 30000 grams'};
   if (order.tracking_id) return {ok:false,error:'This order already has tracking assigned. Review the existing courier shipment before booking again'};
   const { count: prev } = await db.from('sh_courier_shipments').select('id', { count: 'exact', head: true }).eq('order_id', order.id);
