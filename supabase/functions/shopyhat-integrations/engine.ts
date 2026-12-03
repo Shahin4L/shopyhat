@@ -327,15 +327,9 @@ export async function pushOrder(integ: any, orderId: string, actor = 'system') {
     throw pe;
   }
 }
-export async function pushOrderStatus(integ: any, orderId: string) {
-  const prov = PROVIDERS[integ.provider]; if (!prov.pushStatus) return { skipped: true };
-  const { data: map } = await db.from('sh_external_order_mappings').select('*').eq('integration_id', integ.id).eq('direction', 'outbound').eq('order_id', orderId).eq('sync_status', 'synced').maybeSingle(); if (!map) return { skipped: true };
-  const { data: o } = await db.from('sh_orders').select('status').eq('id', orderId).maybeSingle(); if (!o || o.status === map.external_status) return { skipped: true };
-  const r = await prov.pushStatus(await makeCtx(integ), map.external_order_id, o.status);
-  if (r.unsupported) { await db.from('sh_external_order_mappings').update({ external_status: o.status }).eq('id', map.id); await syncLog({ integration_id: integ.id, order_id: orderId, external_id: map.external_order_id, direction: 'outbound', action: 'push_status', status: 'skipped', details: { status: o.status, note: 'not supported by this platform' } }); return { skipped: true }; }
-  await db.from('sh_external_order_mappings').update({ external_status: o.status, last_synced_at: nowIso() }).eq('id', map.id);
-  await syncLog({ integration_id: integ.id, order_id: orderId, external_id: map.external_order_id, direction: 'outbound', action: 'push_status', status: 'success', details: { status: o.status} });
-  return { pushed: true };
+export async function pushOrderStatus(_integ: any, _orderId: string) {
+  // Includes previously queued status jobs; never perform an external status API call.
+  return { skipped:true, reason:'local status isolation' };
 }
 
 // =====================================================================================
@@ -410,7 +404,11 @@ export async function processInboundEvent(ev: any, integ?: any) {
 // =====================================================================================
 // WEBHOOKS — outbound (signed, retried)
 // =====================================================================================
+// Independent status policy: explicit booking/cancellation and new-order exports remain supported.
+// Local status edits, payment changes and shipment updates are never automatically exported.
+export const allowsOutboundEvent = (type: string) => ['order.created','product.updated','inventory.updated','webhook.test'].includes(type);
 export async function emitEvent(type: string, data: Record<string, unknown>, sourceIntegrationId?: string | null, idemSuffix?: string) {
+  if (!allowsOutboundEvent(type)) return;
   try {
     const { data: eps } = await db.from('sh_webhook_endpoints').select('id,integration_id,events').eq('direction', 'outbound').eq('active', true); const subs = (eps || []).filter((e: any) => (e.events || []).includes(type) && e.integration_id !== sourceIntegrationId);
     for (const e of subs) {
@@ -421,6 +419,7 @@ export async function emitEvent(type: string, data: Record<string, unknown>, sou
 }
 export async function deliverEvent(evId: number, actor = 'system') {
   const { data: ev } = await db.from('sh_webhook_events').select('*').eq('id', evId).maybeSingle(); if (!ev || ev.direction !== 'outbound' || !ev.payload) return { skipped: true };
+  if (!allowsOutboundEvent(ev.event_type)) { await db.from('sh_webhook_events').update({ status:'dead', last_error:'Blocked by independent order status policy', next_attempt_at:null }).eq('id', evId); return { skipped:true, reason:'local status isolation' }; }
   const { data: ep } = await db.from('sh_webhook_endpoints').select('*').eq('id', ev.endpoint_id).maybeSingle(); if (!ep || !ep.active || !ep.target_url) { await db.from('sh_webhook_events').update({ status: 'dead', last_error: 'endpoint missing or disabled', next_attempt_at: null }).eq('id', evId); return { skipped: true }; }
   const secret = (await vaultRead(ep.secret_vault_id)).secret || ''; const body = JSON.stringify(ev.payload); const t = Math.floor(Date.now() / 1000);
   const h: Record<string, string> = { 'Content-Type': 'application/json', 'User-Agent': 'SHOPYHAT-Webhooks/1.0', 'X-Shopyhat-Event': ev.event_type, 'X-Shopyhat-Delivery': String(ev.id), 'X-Shopyhat-Timestamp': String(t), 'X-Shopyhat-Signature': `t=${t},v1=${await hmacHex(secret, `${t}.${body}`)}` };
@@ -440,16 +439,13 @@ async function emitOrderEvents() {
   if (!(eps || []).length) { if (cur?.armed) await putSetting('outbound_cursor', { ...cur, armed: false }); return; } // nothing subscribed: do no work
   if (!cur || !cur.armed) { const n = nowIso(); await putSetting('outbound_cursor', { orders: n, products: n, variants: n, armed: true }); return; } // first subscription: start from now, never replay history
   const next = { ...cur };
-  if (['order.created', 'order.updated', 'order.cancelled', 'order.paid', 'order.shipped', 'order.delivered', 'order.returned'].some((t) => wanted.has(t))) {
+  if (wanted.has('order.created')) {
     const { data: rows } = await db.from('sh_orders').select('id,order_number,status,payment_status,total,created_at,updated_at,customer_name,customer_phone,address,zone,payment_method,shipping').gt('updated_at', cur.orders).order('updated_at').limit(100);
     for (const o of rows || []) {
       const base = { order_id: o.id, order_number: o.order_number, status: o.status, payment_status: o.payment_status, currency: 'BDT', total: o.total, shipping: o.shipping, payment_method: o.payment_method, customer: { name: o.customer_name, phone: o.customer_phone }, shipping_address: { text: o.address, zone: o.zone } };
       const { data: inMaps } = await db.from('sh_external_order_mappings').select('integration_id').eq('order_id', o.id).eq('direction', 'inbound'); const skip = new Set((inMaps || []).map((m: any) => m.integration_id));
       const fire = async (t: string, k: string) => { for (const e of (eps || []).filter((x: any) => (x.events || []).includes(t) && !skip.has(x.integration_id))) await emitEventTo(e, t, base, k); };
       if (new Date(o.created_at).getTime() > new Date(cur.orders).getTime()) await fire('order.created', `${o.id}`);
-      await fire('order.updated', `${o.id}:${o.updated_at}`);
-      const st = o.status; if (st === 'Cancelled') await fire('order.cancelled', o.id); if (st === 'Shipped') await fire('order.shipped', o.id); if (st === 'Delivered') await fire('order.delivered', o.id); if (st === 'Returned') await fire('order.returned', o.id);
-      if (/paid/i.test(o.payment_status || '') && !/unpaid/i.test(o.payment_status || '')) await fire('order.paid', o.id);
       next.orders = o.updated_at;
     }
   } else next.orders = nowIso();
@@ -458,6 +454,7 @@ async function emitOrderEvents() {
   await putSetting('outbound_cursor', next);
 }
 async function emitEventTo(ep: any, type: string, data: Record<string, unknown>, key: string) {
+  if (!allowsOutboundEvent(type)) return;
   const id = crypto.randomUUID(); const payload = { id, type, api_version: 'v1', created: nowIso(), data };
   await db.from('sh_webhook_events').insert({ endpoint_id: ep.id, integration_id: ep.integration_id, direction: 'outbound', event_type: type, idempotency_key: `${type}:${key}`, signature_valid: true, status: 'received', payload, payload_redacted: redact(payload), next_attempt_at: nowIso() });
 }
@@ -471,7 +468,7 @@ export async function enqueue(job_type: string, integration_id: string | null, p
 async function runJob(job: any) {
   const integ = job.integration_id ? await loadIntegration(job.integration_id) : null;
   try {
-    if (job.job_type === 'book_shipment') { const r = await bookShipment({ orderId: job.payload.order_id, integrationId: job.payload.integration_id || null, actor: 'auto-book' }); if (!r.ok && !r.needs_review && r.kind !== 'ambiguous' && r.kind !== 'rate_limit') throw Object.assign(new Error(r.error || 'booking failed'), { permanent: true }); if (!r.ok && r.kind) throw new ProviderError(r.error, r.kind); }
+    if (job.job_type === 'book_shipment') { const ab = await setting<any>('auto_book', null, null); if (!ab?.enabled) { await db.from('sh_integration_jobs').update({ status:'done', finished_at:nowIso(), last_error:null }).eq('id',job.id); return; } const r = await bookShipment({ orderId: job.payload.order_id, integrationId: job.payload.integration_id || null, actor: 'auto-book' }); if (!r.ok && !r.needs_review && r.kind !== 'ambiguous' && r.kind !== 'rate_limit') throw Object.assign(new Error(r.error || 'booking failed'), { permanent: true }); if (!r.ok && r.kind) throw new ProviderError(r.error, r.kind); }
     else if (job.job_type === 'sync_shipment') await syncShipment(job.payload.shipment_id);
     else if (job.job_type === 'pull_orders') { if (!integ || integ.status !== 'active') throw Object.assign(new Error('integration inactive'), { permanent: true }); const r = await pullOrders(integ); if (r.more) await enqueue('pull_orders', integ.id, {}, `pull:${integ.id}:more:${Date.now()}`); }
     else if (job.job_type === 'push_order') { if (!integ || integ.status !== 'active') throw Object.assign(new Error('integration inactive'), { permanent: true }); if (job.payload.mode === 'status') await pushOrderStatus(integ, job.payload.order_id); else await pushOrder(integ, job.payload.order_id); }
@@ -493,9 +490,8 @@ async function schedulePolling() {
   for (const i of ints || []) { const p = PROVIDERS[i.provider]; if (!p?.supports.pull || i.direction === 'outbound') continue; const mins = clampInt(i.config?.poll_minutes ?? (i.provider === 'magento' ? 15 : 0), 0, 1440, 0); if (mins > 0) await enqueue('pull_orders', i.id, {}, `pull:${i.id}:${bucket(mins * 60_000)}`); }
   const ab = await setting<any>('auto_book', null, null);
   if (ab?.enabled) { const { data: os } = await db.from('sh_orders').select('id').eq('status', ab.status || 'Ready to Ship').is('tracking_id', null).order('created_at').limit(5); for (const o of os || []) { const { count } = await db.from('sh_courier_shipments').select('id', { count: 'exact', head: true }).eq('order_id', o.id); if (!count) await enqueue('book_shipment', null, { order_id: o.id }, `book:${o.id}`); } }
-  const { data: maps } = await db.from('sh_external_order_mappings').select('id,integration_id,order_id,external_status,sh_integrations!inner(status,provider,config)').eq('direction', 'outbound').eq('sync_status', 'synced').limit(100);
-  if (maps?.length) { const { data: os } = await db.from('sh_orders').select('id,status').in('id', maps.map((m: any) => m.order_id)); const st = new Map((os || []).map((o: any) => [o.id, o.status]));
-    for (const m of maps as any[]) { const i = m.sh_integrations; if (i.status !== 'active' || !PROVIDERS[i.provider]?.supports.pushStatus || i.config?.push_status === false) continue; const cur = st.get(m.order_id); if (cur && cur !== m.external_status) await enqueue('push_order', m.integration_id, { order_id: m.order_id, mode: 'status' }, `pstatus:${m.id}:${cur}`); } }
+  // Do not schedule automatic external order-status updates.
+
 }
 export async function workerTick() {
   const stats: Record<string, unknown> = {};

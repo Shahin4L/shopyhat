@@ -17,7 +17,7 @@ const ACL: Record<string, Level> = {
   book_shipment: 'ops', preview_courier: 'ops', courier_lookup: 'ops', sync_shipment: 'ops', cancel_shipment: 'ops', resolve_shipment: 'ops', push_order: 'ops', pull_orders: 'ops',
 };
 const MIN: Record<Level, string> = { read: 'viewer', ops: 'operator', admin: 'manager' };
-const OUT_EVENTS = ['order.created', 'order.updated', 'order.cancelled', 'order.paid', 'order.shipped', 'order.delivered', 'order.returned', 'shipment.status_updated', 'product.updated', 'inventory.updated'];
+const OUT_EVENTS = ['order.created', 'product.updated', 'inventory.updated'];
 const str = (v: unknown, min: number, max: number, label: string) => { const s = String(v ?? '').trim(); if (s.length < min || s.length > max) throw new Bad(`${label} must be ${min}-${max} characters`); return s; };
 const need = (id: unknown, label = 'ID') => { if (!isUuid(id)) throw new Bad(`Invalid ${label}`); return String(id); };
 const pageArgs = (b: any) => ({ limit: clampInt(b.limit, 1, 100, 25), offset: clampInt(b.offset, 0, 100000, 0) });
