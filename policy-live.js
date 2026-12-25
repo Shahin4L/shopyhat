@@ -23,6 +23,8 @@ async function sync(){
     const section=root.querySelector("#"+id);
     if(!section)continue;
     const existing=[...section.children].filter(e=>["P","UL","H3"].includes(e.tagName));
+    // Clear any static privacy expansion when a published version is available.
+    section.querySelectorAll(".sh-static-legal-update").forEach(node=>node.remove());
     for(const old of existing)old.remove();
     const paragraphs={en:sections[id].en.split(/\n\s*\n/),bn:sections[id].bn.split(/\n\s*\n/)};
     const count=Math.max(paragraphs.en.length,paragraphs.bn.length);
